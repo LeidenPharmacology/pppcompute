@@ -255,15 +255,20 @@ ui <- dashboardPage(
                            box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
                                status = "navy",
                                # tags$h5("Pharmacokinetics"),
-                               br(),
+                               solidHeader = TRUE,
+                               # br(),
+                               materialSwitch(inputId = "logControl", label = "Log10",inline = TRUE, value = TRUE,
+                                              status = "default"),
                                shinycssloaders::withSpinner(
+                                 
                                  plotOutput("PK",height="400px")
                                )
                            ),
                            box(width = 6,collapsible = FALSE,title = "Probability of Target Attainment",
                                # tags$h5("Pharmacodynamics"),
                                status = "olive",
-                               br(),
+                               solidHeader = TRUE,
+                               # br(),
                                shinycssloaders::withSpinner(
                                  plotOutput("PD"
                                             # ,height="400px"
@@ -278,17 +283,20 @@ ui <- dashboardPage(
                          ),
                          fluidRow(
                            box(width = 4,collapsible = FALSE, title = "Volume of Distribution",
-                               status = "primary",
+                               status = "navy",
+                               solidHeader = TRUE,
                                shinycssloaders::withSpinner(
                                  plotOutput("vdPlot", height = "200px", click = "plot_click_vd")
                                )),
                            box(width = 4,collapsible = FALSE, title = "Clearance",
-                               status = "primary",
+                               status = "navy",
+                               solidHeader = TRUE,
                                shinycssloaders::withSpinner(
                                  plotOutput("clPlot", height = "200px", click = "plot_click_cl")
                                )),
                            box(width = 4,collapsible = FALSE, title = "EC50/IC50",
                                status = "orange",
+                               solidHeader = TRUE,
                                shinycssloaders::withSpinner(
                                  plotOutput("ecPlot", height = "200px", click = "plot_click_ab")
                                ))
@@ -305,18 +313,21 @@ ui <- dashboardPage(
                          fluidRow(style = "font-size: 75%",
                                   box(width = 12,
                                       collapsible = TRUE,status = "navy",
+                                      solidHeader = TRUE,
                                       title = "Drug Candidates",
                                       shinycssloaders::withSpinner(DT::DTOutput("drugCandidateTable"))
                                   )),
                          fluidRow(style = "font-size: 75%",
                                   box(width = 12,
                                       collapsible = TRUE,status = "olive",
+                                      solidHeader = TRUE,
                                       title = "PK Parameters",
                                       shinycssloaders::withSpinner(DT::DTOutput("drugPKTable"))
                                   )
                                   ,
                                   box(width = 12,
                                       collapsible = TRUE,status = "orange",
+                                      solidHeader = TRUE,
                                       title = "EC50/IC50",
                                       shinycssloaders::withSpinner(DT::DTOutput("drugICTable"))
                                   )
@@ -340,6 +351,7 @@ server <- function(input, output, session) {
   controlFlow$cl <- reactiveValues()
   controlFlow$virusList <- reactiveValues()
   controlFlow$omega <- c(0.2^2, 0.2^2) #c("est.vd", "est.cl")
+  controlFlow$simulate <- reactiveValues()
   message.id <- NULL
   
   #locally load the connection of the database
@@ -535,7 +547,7 @@ server <- function(input, output, session) {
     }
     
     testDF <- pkpdSimulation(input,output,controlFlow)
-    # print(testDF$auc)
+    controlFlow$simulate <- testDF
     output$PK <- renderPlot({
       tu <- 1
       cu <- 1
@@ -547,18 +559,18 @@ server <- function(input, output, session) {
         annotate("segment", x=0, xend=max(testDF$concentration_qt$Time), y=testDF$ec50, yend=testDF$ec50, linetype="dotted", size=1)+
         annotate("segment", x=0, xend=max(testDF$concentration_qt$Time), y=testDF$ec90, yend=testDF$ec90, linetype="dashed", size=1)+
         geom_ribbon(aes(ymin=qt_025/cu, ymax=qt_975/cu), fill = "#f46e32", alpha = 0.2)+
-        
+        scale_y_log10()+
         xlab("Time (Hour)")+
         # ylab("Concentration (ug/ml)")+
         ylab("Concentration (mg/L)")+
         theme_bw()+
         theme(legend.position = "none")+
-        scale_y_log10()+
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
               axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
               axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
               strip.text.x = element_text(face = 'bold', size = 10))
+
       return(pk)
     })
     
@@ -611,6 +623,42 @@ server <- function(input, output, session) {
     })
   })
   
+  observeEvent(input$logControl,{
+    if(length(controlFlow$simulate)<=3){
+      return()
+    }else{
+      testDF <- controlFlow$simulate
+      output$PK <- renderPlot({
+        tu <- 1
+        cu <- 1
+        pk <- ggplot(data=testDF$concentration_qt,aes(x=Time))+
+          # facet_wrap(~site, nrow = 2)+
+          geom_line(aes(y=qt_50/cu), color = "#f46e32",linetype=1, size=1)+
+          geom_text(aes(x=max(testDF$concentration_qt$Time), y=testDF$ec50, label = "EC50"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+          geom_text(aes(x=max(testDF$concentration_qt$Time), y=testDF$ec90, label = "EC90"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+          annotate("segment", x=0, xend=max(testDF$concentration_qt$Time), y=testDF$ec50, yend=testDF$ec50, linetype="dotted", size=1)+
+          annotate("segment", x=0, xend=max(testDF$concentration_qt$Time), y=testDF$ec90, yend=testDF$ec90, linetype="dashed", size=1)+
+          geom_ribbon(aes(ymin=qt_025/cu, ymax=qt_975/cu), fill = "#f46e32", alpha = 0.2)+
+          xlab("Time (Hour)")+
+          # ylab("Concentration (ug/ml)")+
+          ylab("Concentration (mg/L)")+
+          theme_bw()+
+          theme(legend.position = "none")+
+          theme(axis.title.x = element_text(face = 'bold', size = 15),
+                axis.title.y = element_text(face = 'bold', size = 15),
+                axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
+                axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
+                strip.text.x = element_text(face = 'bold', size = 10))
+        
+        if(input$logControl){
+          pk <- pk + scale_y_log10()
+          pk <- pk + ylab("log10 Concentration (mg/L)")
+        }
+        return(pk)
+      })
+    }
+
+  })
   
   session$onSessionEnded(function() {
     dbDisconnect(pppDB)
