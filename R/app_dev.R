@@ -28,7 +28,8 @@ css <- c(
           }",
   ".main-footer a {
             color: #001158;
-          }"
+          }",
+  ".grayBox {border: 2px solid gray;}"
 )
 
 js <- c(
@@ -274,6 +275,7 @@ ui <- dashboardPage(
                                             # ,height="400px"
                                             )
                                ),
+                               hr(),
                                shinycssloaders::withSpinner(
                                  plotOutput("PTASteady"
                                             # ,height="400px"
@@ -355,7 +357,7 @@ server <- function(input, output, session) {
   message.id <- NULL
   
   #locally load the connection of the database
-  pppDB <- dbConnect(RSQLite::SQLite(), paste0(dirname(getwd()),"\\Data\\PPP_db.sqlite"))
+  pppDB <- dbConnect(RSQLite::SQLite(), paste0(dirname(getwd()),"/Data/PPP_db.sqlite"))
   observe({
     controlFlow$virusList <- dbReadTable(pppDB, "Virus_Info")
     
@@ -585,11 +587,17 @@ server <- function(input, output, session) {
         xlab("EC90 (mg)")+
         ylab("PTA (%)")+
         theme_bw()+
-        theme(legend.position="bottom")+
+        theme(
+          # legend.position = c(.1, .1),
+          legend.justification = c("left", "bottom")
+          # legend.box.just = "right",
+          # legend.margin = margin(6, 6, 6, 6)
+        )+
+        theme(legend.text=element_text(size=11))+
         scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
                          labels = round(unique(testDF$pta90$Concentration), 2)
                          )+
-        scale_color_discrete(name = "Threshold", labels = c("50% Pop ≥ EC90", "70% Pop ≥ EC90", "90% Pop ≥ EC90")) +
+        scale_color_discrete(name = "Threshold", labels = c("50% fT ≥ EC90", "70% fT ≥ EC90", "90% fT ≥ EC90")) +
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
               axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
@@ -609,11 +617,17 @@ server <- function(input, output, session) {
         xlab("EC90 (mg)")+
         ylab("PTA (%)")+
         theme_bw()+
-        theme(legend.position="bottom")+
+        theme(
+          # legend.position = c(.1, .1),
+          legend.justification = c("left", "bottom")
+          # legend.box.just = "right",
+          # legend.margin = margin(6, 6, 6, 6)
+        )+
+        theme(legend.text=element_text(size=11))+
         scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
                            labels = round(unique(testDF$pta90$Concentration), 2)
         )+
-        scale_color_discrete(name = "Threshold", labels = c("50% Pop ≥ EC90", "70% Pop ≥ EC90", "90% Pop ≥ EC90")) +
+        scale_color_discrete(name = "Threshold", labels = c("50% fT ≥ EC90", "70% fT ≥ EC90", "90% fT ≥ EC90")) +
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
               axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
@@ -621,6 +635,9 @@ server <- function(input, output, session) {
               strip.text.x = element_text(face = 'bold', size = 10))
       return(pd)
     })
+    
+    # addClass("PD", "grayBox")
+    # addClass("PTASteady", "grayBox")
   })
   
   observeEvent(input$logControl,{
