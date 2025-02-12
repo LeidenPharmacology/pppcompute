@@ -6,19 +6,36 @@
 set.seed(32)
 rxSetSeed(32)
 
+simulateReferenceModel <- function(dose, modelSelection){
+  
+  modName <- paste0("./mod_", modelSelection,".R")
+  source(modName)
+  
+  ev <- eventTable()
+  ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.to = "centr")# loading dose
+  ev$add.dosing(dose = dose$md,start.time = 0+dose$ii1,nbr.doses = dose$nbr1,dosing.interval = dose$ii1,dosing.to = "centr")
+  ev$add.sampling(seq(0,(dose$D1)*24, 1))
+  ev <- ev%>%et(id=1:100)
+  
+  sim_p  <- rxSolve(mod, ev)
+  
+  return(sim_p)
+}
+
+#' One-compartment model 
 simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, day_total, omegaList){
   
   mod <- RxODE({
-    V2 <- TV2*exp(eta.vd)
-    C2 <- centr/V2 * fu
-    CL <-  TCl*exp(eta.Cl) ## This is coded as a variable in the model
-    d/dt(depot) <- -KA*depot
-    d/dt(centr) <- KA*depot - CL*C2
-    d/dt(eff)   <- Kin - Kout*(1-C2/(EC50+C2))*eff
-    d/dt(auc)   <- C2; #adding AUC into the rxode
+    Vc <- tv.Vc*exp(eta.Vc)
+    C_centr <- centr/Vc * fu
+    CL <-  tv.CL*exp(eta.CL) ## This is coded as a variable in the model
+    d/dt(depot) <- -Ka*depot
+    d/dt(centr) <- Ka*depot - CL*C_centr
+    d/dt(eff)   <- Kin - Kout*(1-C_centr/(EC50+C_centr))*eff
+    d/dt(auc)   <- C_centr; #adding AUC into the rxode
     auc(0) <- 0
     eff(0) <- 0
-    effDrug <- C2/(EC50+C2)
+    effDrug <- C_centr/(EC50+C_centr)
   })
   
   # ev <- et(amountUnits="mg", timeUnits="hours") %>%
@@ -31,11 +48,11 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, day_to
   ev$add.sampling(seq(0,(dose$D1)*24, 1))
   ev <- ev%>%et(id=1:100)
   
-  par1 <- c(KA = 1,
-            TCl = cl,
+  par1 <- c(Ka = 1,
+            tv.CL = cl,
             # between subject variability
             fu = fu,
-            TV2 = vd,
+            tv.Vc = vd,
             Kin = 1,
             Kout = 1,
             EC50 = ec50)
@@ -49,7 +66,7 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, day_to
   omega <- diag(2)
   # diag(omega) <- c(0.4^2)
   diag(omega) <- omegaList
-  dimnames(omega) <- list(NULL,c("eta.vd","eta.Cl"))
+  dimnames(omega) <- list(NULL,c("eta.Vc","eta.CL"))
   
   sim_p  <- rxSolve(mod, par1, ev, inits, omega=omega)
   
@@ -72,15 +89,20 @@ pkpdSimulation <- function(input, output, controlFlow){
   MW <- a[a$Name==input$drugNameInput,]$full_MW[1]
   EC50 <- as.numeric(input$ec50)*MW/1e3/1e3 #nMol * g/mol/1e3 = micrograms(mug) / 1e3 = milligram(mg)
   
+  if(input$modelSelection==""){
+    pk_data <- simulateCoreOneCompartment(dose = dose,
+                                          vd = Vd,
+                                          cl = CL,
+                                          fu = fu,
+                                          FBio = FBio,
+                                          ec50 = EC50,
+                                          day_total = input$D2_1,
+                                          omegaList = controlFlow$omega)
+  }else{
+    pk_data <- simulateReferenceModel(dose = dose, 
+                                      modelSelection = input$modelSelection)
+  }
   
-  pk_data <- simulateCoreOneCompartment(dose = dose,
-                                        vd = Vd,
-                                        cl = CL,
-                                        fu = fu,
-                                        FBio = FBio,
-                                        ec50 = EC50,
-                                        day_total = input$D2_1,
-                                        omegaList = controlFlow$omega)
   # print(head(pk_data$auc))
   time_points <- unique(pk_data$time)
   #concentration and effect quantile df
@@ -91,7 +113,7 @@ pkpdSimulation <- function(input, output, controlFlow){
   for(i in 1:length(time_points)){
     time_i <- time_points[i]
     sim_time <- pk_data[pk_data$time==time_i,]
-    qt <- quantile(sim_time$C2, prob = c(.025, .5, .975))
+    qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
     quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
     
     qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
@@ -147,7 +169,7 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
       tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
       for(i in 1:length(indData)){
         tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C2, x)}))
+        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
       }
       
       tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
@@ -168,7 +190,7 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
       tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
       for(i in 1:length(indData)){
         tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time<=tau,]$C2, x)}))
+        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time<=tau,]$C_centr, x)}))
       }
       
       tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)

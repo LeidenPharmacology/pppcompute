@@ -168,19 +168,27 @@ ui <- dashboardPage(
           # status = "navy",
           solidHeader = FALSE,
           collapsible = FALSE,
-          numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
+          numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200),
+          selectizeInput(inputId = 'modelSelection',
+                         # width = 400,
+                         multiple = FALSE,
+                         label = 'Model Selection',
+                         # choices = df.virus$Virus
+                         choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
+          )
         )
       )#bs4SidebarMenuItem
       
       # ,bs4SidebarMenuItem(
       #   startExpanded = FALSE,
       #   icon = icon("circle-user", class = "far-3x"),
-      #   text = "Patient Settings"
+      #   text = "Model Library"
       #   ,box(
       #     width = 12,id = 'sidebox2',
       #     # status = "navy",
       #     solidHeader = FALSE,
       #     collapsible = FALSE,
+      #     
       #     # switchInput("logswitch", "Results in log-scale",value = TRUE)
       #   )
       # )#bs4SidebarMenuItem
