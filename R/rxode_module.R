@@ -17,7 +17,7 @@ simulateReferenceModel <- function(dose, modelSelection){
   ev$add.sampling(seq(0,(dose$D1)*24, 1))
   ev <- ev%>%et(id=1:100)
   
-  sim_p  <- rxSolve(mod, ev)
+  sim_p  <- rxSolve(object = mod, events = ev, params = mod_params$theta, omega = mod_params$omega, sigma = mod_params$sigma)
   
   return(sim_p)
 }

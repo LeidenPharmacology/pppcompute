@@ -65,26 +65,21 @@ ui <- dashboardPage(
     tags$style(HTML(".js-irs-2 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-2 .irs-bar {background: #001158}")),
     tags$style(HTML(".js-irs-3 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-3 .irs-bar {background: #001158}")),
     tags$head(tags$style(".rightAlign{float:right;}")),
+    tags$head(tags$style('#sidebox1 .box-header{ display: none}')),  # target the box header of foo
     
-    bs4SidebarMenu(
+    sidebarMenu(
       id = "parameterSelectionTabSet",
       compact = TRUE,
-      bs4SidebarMenuItem(
+      menuItem(
         startExpanded = FALSE,
         icon = icon("square-virus", class = "far-3x"),
         text = "Target/Drug Selection"
-        ,box(
+        ,
+        box(
           width = 12,id = 'sidebox1',
           # status = "transparent",
           solidHeader = FALSE,
           collapsible = FALSE,
-          # selectizeInput(inputId = 'virusGroupInput',
-          #                # width = 400,
-          #                multiple = FALSE,
-          #                label = 'Virus Group',
-          #                # choices = df.virus$Virus
-          #                choices = c()
-          # ),
           selectizeInput(inputId = 'virusFamilyInput',
                          # width = 400,
                          multiple = FALSE,
@@ -100,12 +95,6 @@ ui <- dashboardPage(
                          # choices = df.virus$Virus
                          choices = c('SARS-CoV-2', 'HIV')
           ),
-          # selectizeInput(inputId = 'paraInputTerm1',
-          #             # width = 400,
-          #             label = 'Drug Development Phase',
-          #             # choices = c("Approved", "Phase III", "Phase II","Phase I", "Pre-clinical"),
-          #             choices = drugPhaseList,
-          #             selected = "Approved"),
           pickerInput(inputId = 'drugNameInput',
                       # width = 400,
                       label = 'Drug Selection',
@@ -116,10 +105,11 @@ ui <- dashboardPage(
                         , class = 'rightAlign')
           
           
-        )
-      )#bs4SidebarMenuItem
+        )#box for Target/Drug Selection
+        # ,tags$head(tags$style("#sidebox1 .box-header{ display: none}"))  # target the box header
       
-      ,bs4SidebarMenuItem(
+      )#menuItem
+      ,menuItem(
         startExpanded = FALSE,
         icon = icon("hourglass-half", class = "far-3x"),
         text = "Dosing Regimen"
@@ -135,9 +125,9 @@ ui <- dashboardPage(
           sliderTextInput("ii1_1","Dosing Interval (h):",choices = c(3,6,8,12,24),selected=24,grid = TRUE)
         )
         # ,tags$script(HTML("$('.box').eq(0).css('border', '5px solid #3DA0D1');"))
-      )#bs4SidebarMenuItem
+      )#menuItem
       
-      ,bs4SidebarMenuItem(
+      ,menuItem(
         startExpanded = FALSE,
         icon = icon("prescription-bottle-medical", class = "far-3x"),
         text = "PK/PD Parameters"
@@ -157,9 +147,9 @@ ui <- dashboardPage(
                         label = 'EC50/IC50 (nM)',value =50000)
           
         )
-      )#bs4SidebarMenuItem
+      )#menuItem
       
-      ,bs4SidebarMenuItem(
+      ,menuItem(
         startExpanded = FALSE,
         icon = icon("circle-user", class = "far-3x"),
         text = "Patient Settings"
@@ -177,9 +167,9 @@ ui <- dashboardPage(
                          choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
           )
         )
-      )#bs4SidebarMenuItem
+      )#menuItem
       
-      # ,bs4SidebarMenuItem(
+      # ,menuItem(
       #   startExpanded = FALSE,
       #   icon = icon("circle-user", class = "far-3x"),
       #   text = "Model Library"
@@ -191,7 +181,7 @@ ui <- dashboardPage(
       #     
       #     # switchInput("logswitch", "Results in log-scale",value = TRUE)
       #   )
-      # )#bs4SidebarMenuItem
+      # )#menuItem
       
       # ,switchInput("logswitch", "Results in log-scale",value = TRUE,inline = TRUE, width = "100%")
     )#bs4SidebarMenu
@@ -495,7 +485,7 @@ server <- function(input, output, session) {
     # print(any(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$queryTable$virus_names)))
     controlFlow$displayTable <- controlFlow$queryTable[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$queryTable$virus_names)),]
     controlFlow$displayTable <- controlFlow$displayTable[,-c(3:5)]
-    updatePickerInput(inputId = 'drugNameInput', session = session,choices = sort(unique(controlFlow$displayTable$Name)))
+    updateSelectizeInput(inputId = 'drugNameInput', session = session,choices = sort(unique(controlFlow$displayTable$Name)))
     
     output$drugCandidateTable <- renderDT({
       
@@ -580,7 +570,7 @@ server <- function(input, output, session) {
               axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
               axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
               strip.text.x = element_text(face = 'bold', size = 10))
-
+      
       return(pk)
     })
     
@@ -592,7 +582,7 @@ server <- function(input, output, session) {
         geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, size=1)+
         geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
         # geom_ribbon(aes(ymin=qt_025/cu, ymax=qt_975/cu), fill = "#2CA02C", alpha = 0.2)+
-        xlab("EC90 (mg)")+
+        xlab("EC90 (mg/L)")+
         ylab("PTA (%)")+
         theme_bw()+
         theme(
@@ -602,9 +592,10 @@ server <- function(input, output, session) {
           # legend.margin = margin(6, 6, 6, 6)
         )+
         theme(legend.text=element_text(size=11))+
-        scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
-                         labels = round(unique(testDF$pta90$Concentration), 2)
-                         )+
+        guides(color = guide_legend(title = "Efficacy threshold"))+
+        # scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
+        #                  labels = round(unique(testDF$pta90$Concentration), 2)
+        #                  )+
         scale_color_discrete(name = "Threshold", labels = c("50% fT ≥ EC90", "70% fT ≥ EC90", "90% fT ≥ EC90")) +
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
@@ -622,7 +613,7 @@ server <- function(input, output, session) {
         geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, size=1)+
         geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
         # geom_ribbon(aes(ymin=qt_025/cu, ymax=qt_975/cu), fill = "#2CA02C", alpha = 0.2)+
-        xlab("EC90 (mg)")+
+        xlab("EC90 (mg/L)")+
         ylab("PTA (%)")+
         theme_bw()+
         theme(
@@ -632,9 +623,10 @@ server <- function(input, output, session) {
           # legend.margin = margin(6, 6, 6, 6)
         )+
         theme(legend.text=element_text(size=11))+
-        scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
-                           labels = round(unique(testDF$pta90$Concentration), 2)
-        )+
+        guides(color = guide_legend(title = "Efficacy threshold"))+
+        # scale_x_continuous("EC90 (mg)", breaks = unique(testDF$pta90$Concentration),
+        #                    labels = round(unique(testDF$pta90$Concentration), 2)
+        # )+
         scale_color_discrete(name = "Threshold", labels = c("50% fT ≥ EC90", "70% fT ≥ EC90", "90% fT ≥ EC90")) +
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
@@ -682,7 +674,7 @@ server <- function(input, output, session) {
         return(pk)
       })
     }
-
+    
   })
   
   session$onSessionEnded(function() {
