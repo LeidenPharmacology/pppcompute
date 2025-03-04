@@ -7,6 +7,7 @@ mod_meta <- list(
   year = "2014", # year of publication
   DOI = "https://doi.org/10.1128/aac.03469-14",
   journal = "Antimicrobial Agents and Chemotherapy" # write in full
+  #To add a one-sentence description of the model. 
 )
 
 mod_settings <- list(
@@ -18,7 +19,7 @@ mod_settings <- list(
     unit = c("kg", "year", "ml/min/1.73m2", "Binary"),
     # normalization is the value that a covariate is normalized to 
     # This often the median or mean value of the population in the study
-    normalization = c(70, 28, 100, "Male") 
+    normalization = c(70, 28, 100, "Female") 
   ),
   iov = FALSE # of TRUE to indicate if the original study included IOVs
 )

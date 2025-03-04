@@ -13,8 +13,11 @@ library(shinyhelper)
 library(ggplot2)
 library(dplyr)
 library(rxode2)
+# library(RxODE)
+library(units)
 library(DBI)
 library(measurements)
+library(purrr)
 
 # source("staticInfo.R")
 source("rxode_module.R")
@@ -43,7 +46,7 @@ js <- c(
   "document.querySelector('.brand-text').innerHTML = ",
   "  (mutations[0].target.classList.contains('sidebar-collapse')) ?",
   "  '<strong>PPP</strong>' :",
-  "  '<strong>PPP</strong> platform demo';",
+  "  '<strong>PPP-COMPUTE</strong> demo';",
   "})",
   ".observe(element, {",
   "  attributes: true ",
@@ -54,6 +57,7 @@ js <- c(
 
 ui <- dashboardPage(
   title = "PPP Platform Demo",
+  help = NULL, dark = NULL, #cancel the help and dark switch
   header = dashboardHeader(
     title = dashboardBrand(
       title = "test",color = 'navy'
@@ -62,6 +66,7 @@ ui <- dashboardPage(
   # sidebar = customSideBar,
   sidebar = dashboardSidebar(
     skin = "light",
+    disable = FALSE,
     status = "navy",
     minified = FALSE,
     # fixed = FALSE,
@@ -98,17 +103,14 @@ ui <- dashboardPage(
                        choices = c()
         ),
         selectizeInput(inputId = 'virusInput',
-                       # width = 400,
                        multiple = FALSE,
                        label = 'Virus Name',
-                       # choices = df.virus$Virus
-                       choices = c('SARS-CoV-2', 'HIV')
+                       choices = c('')
         ),
         br(),br(),br()
-        
-        # ,actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-        #               style="color: #fff; background-color: #001158; border-color: #001158"
-        #               , class = 'rightAlign')
+        ,br()
+        ,br()
+        ,br()
       ),
       
       accordionItem(
@@ -117,165 +119,106 @@ ui <- dashboardPage(
         collapsed = TRUE,
         
         selectizeInput(inputId = 'drugNameInput',
-                       # width = 400,
                        label = 'Drug Selection',
                        choices = c("")),
-        selectizeInput(inputId = 'modelSelection',
-                       # width = 400,
-                       multiple = FALSE,
-                       label = 'Model Library',
-                       # choices = df.virus$Virus
-                       choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
+        
+        fluidRow(
+          column(width = 11, #offset = 3,
+                 prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
+                 # switchInput("modelSwitch",label = "Using Model Library",inline = FALSE,
+                 #             width = "100%",
+                 #             value = FALSE,labelWidth = "400px",handleWidth = "100px")
+          )
         ),
-        numericInput("FBio", "Bioavailability (%):", 100, min = 0, max = 100)
-        ,numericInput("cl", "Clearance (L/Hour):", 13, min = 1e-10, max = 1100)
-        ,numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-        ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
-        ,numericInput(inputId = "emax", "Emax (%)", 100, min = 0, max = 100)
-        ,numericInput(inputId = 'ec50',
-                      label = 'EC50 or IC50 (nmol/L)',value =50000)
+        conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
+        fluidRow(
+          column(6,
+                 numericInput("FBio", HTML(paste("Bioavailability (%): <br/><br/>")), 100, min = 0, max = 100)
+                 ,numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
+                 ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
+          ),
+          column(6,
+                 numericInput("ka", "Absorption Rate constant (/h):", 0.5, min = 0, max = 1)
+                 
+                 ,numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
+                 ,conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
+          )
+        )
+        ,hr()
+        ,selectInput("pdSelect", "PD Model", choices = c("Empirical", "Mechanistic"), selected = "Empirical")
+        ,conditionalPanel("input.pdSelect == 'Empirical'", uiOutput("pdTargetPanelEmpirical"))
+        ,conditionalPanel("input.pdSelect == 'Mechanistic'", uiOutput("pdTargetPanelMechanistic"))
+      ),
+      accordionItem(
+        title = "PK/PD Target",
+        status = "navy",
+        collapsed = TRUE,
+        # selectizeInput("targetSelection", label = "PK/PD Target", 
+        #             choices = c("50% fT ≥ EC90","70% fT ≥ EC90","90% fT ≥ EC90",
+        #                         "50% fT ≥ EC50","70% fT ≥ EC50","90% fT ≥ EC50"
+        #                         ),
+        #             selected = "50% fT ≥ EC90"),
+        fluidRow(
+          selectizeInput("targetThreshold", label = "PTA Threshold", 
+                         choices = c("50%" = 0.5, "60%" = 0.6, "70%" = 0.7, "80%" = 0.8, "90%" = 0.9),width = "40%"),
+          h5(HTML(paste("<br/><br/> fT ≥"))),
+          selectizeInput("targetEC", label = "PTA Target", 
+                         choices = c("EC90"),width = "40%")
+        )
+        ,br()
+        ,br()
+        ,br()
+        ,br()
+        ,br()
+        ,br()
       ),
       accordionItem(
         title = "Dosing Regimen",
         status = "navy",
         collapsed = TRUE,
-        sliderInput("init1_1_1","Loading Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-        sliderInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-        sliderInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1),
-        sliderTextInput("ii1_1","Dosing Interval (h):",choices = c(3,6,8,12,24),selected=24,grid = TRUE)
+        fluidRow(
+          column(width = 8, offset = 4,
+                 actionButton(inputId = "removeDosingRegimen", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
+                              style="color: #fff; background-color: #001158; border-color: #001158"
+                              , class = 'rightAlign')
+                 ,actionButton(inputId = "addDosingRegimen", label = "Add", icon = tags$i(class = "fa-solid fa-plus"),
+                              style="color: #fff; background-color: #001158; border-color: #001158"
+                              , class = 'rightAlign')
+          )
+          # ,column(width = 5, #offset = 6,
+          #        actionButton(inputId = "removeDosingRegimen", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
+          #                     style="color: #fff; background-color: #001158; border-color: #001158"
+          #                     , class = 'rightAlign')
+          # )
+        ),
+        tabsetPanel(
+          id = "dosePanel",
+          # type = "pills",
+          tabPanel("Plan 1",
+                   fluidRow(
+                     column(6,
+                            numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
+                            numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1)
+                     ),
+                     column(6,
+                            numericInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
+                            numericInput("ii1_1","Dosing Interval (h):",min = 1, max = 24,value=24, step=1)
+                     )
+                   )
+                   )
+        )
       ),
       accordionItem(
         title = "Patient Settings",
         status = "navy",
         collapsed = TRUE,
-        numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200),
-        actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-                     style="color: #fff; background-color: #001158; border-color: #001158"
-                     , class = 'rightAlign')
+        numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
+        # ,actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
+        #              style="color: #fff; background-color: #001158; border-color: #001158"
+        #              , class = 'rightAlign')
       )
       
     ), #end of the first accordion
-    # tabsetPanel(
-    #   id = "sidebarTabSet",
-    #   type = "pills",
-    #   # vertical = TRUE,
-    #   tabPanel("Customised Input",
-    #            # icon = bsicons::bs_icon("shadows"),
-    #            br(),
-    #            accordion(
-    #              id = "parameterDrugSim",
-    #              accordionItem(
-    #                title = "Virus Selection",
-    #                status = "navy",
-    #                collapsed = FALSE,
-    #                selectizeInput(inputId = 'virusFamilyInput',
-    #                               # width = 400,
-    #                               multiple = FALSE,
-    #                               label = 'Virus Family',
-    #                               # choices = df.virus$Virus
-    #                               choices = c()
-    #                ),
-    #                selectizeInput(inputId = 'virusInput',
-    #                               # width = 400,
-    #                               multiple = FALSE,
-    #                               label = 'Virus Name',
-    #                               # choices = df.virus$Virus
-    #                               choices = c('SARS-CoV-2', 'HIV')
-    #                )
-    #                
-    #                ,actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-    #                              style="color: #fff; background-color: #001158; border-color: #001158"
-    #                              , class = 'rightAlign')
-    #              ),
-    #              
-    #              accordionItem(
-    #                title = "PK/PD Parameters",
-    #                status = "navy",
-    #                collapsed = TRUE,
-    #                
-    #                selectizeInput(inputId = 'drugNameInput',
-    #                               # width = 400,
-    #                               label = 'Drug Selection',
-    #                               choices = c("")),
-    #                selectizeInput(inputId = 'modelSelection',
-    #                               # width = 400,
-    #                               multiple = FALSE,
-    #                               label = 'Model Library',
-    #                               # choices = df.virus$Virus
-    #                               choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
-    #                ),
-    #                numericInput("FBio", "Bioavailability (%):", 100, min = 0, max = 100)
-    #                ,numericInput("cl", "Clearance (L/Hour):", 13, min = 1e-10, max = 1100)
-    #                ,numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-    #                ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
-    #                ,numericInput(inputId = "emax", "Emax (%)", 100, min = 0, max = 100)
-    #                ,numericInput(inputId = 'ec50',
-    #                              label = 'EC50/IC50 (nM)',value =50000)
-    #              ),
-    #              accordionItem(
-    #                title = "Dosing Regimen",
-    #                status = "navy",
-    #                collapsed = TRUE,
-    #                sliderInput("init1_1_1","Loading Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-    #                sliderInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-    #                sliderInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1),
-    #                sliderTextInput("ii1_1","Dosing Interval (h):",choices = c(3,6,8,12,24),selected=24,grid = TRUE)
-    #              ),
-    #              accordionItem(
-    #                title = "Patient Settings",
-    #                status = "navy",
-    #                collapsed = TRUE,
-    #                numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200),
-    #                actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-    #                             style="color: #fff; background-color: #001158; border-color: #001158"
-    #                             , class = 'rightAlign')
-    #              )
-    #              
-    #            ) #end of the first accordion
-    #   )#end of the tabPanel 1
-    #   # tabPanel("Model Library",
-    #   #          br(),
-    #   #          accordion(
-    #   #            id = "parameterModel",
-    #   #            accordionItem(
-    #   #              title = "Publication",
-    #   #              status = "navy",
-    #   #              collapsed = FALSE,
-    #   #              # numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200),
-    #   #              selectizeInput(inputId = 'modelSelection',
-    #   #                             # width = 400,
-    #   #                             multiple = FALSE,
-    #   #                             label = 'Model Selection',
-    #   #                             # choices = df.virus$Virus
-    #   #                             choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
-    #   #              )
-    #   #              ,actionButton(inputId = "submitRefModel", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-    #   #                            style="color: #fff; background-color: #001158; border-color: #001158"
-    #   #                            , class = 'rightAlign')
-    #   #            ),
-    #   #            accordionItem(
-    #   #              title = "PK/PD Parameters",
-    #   #              status = "navy",
-    #   #              collapsed = FALSE,
-    #   #              # selectizeInput(inputId = 'modelSelection',
-    #   #              #                # width = 400,
-    #   #              #                multiple = FALSE,
-    #   #              #                label = 'Model Selection',
-    #   #              #                # choices = df.virus$Virus
-    #   #              #                choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
-    #   #              # ),
-    #   #              numericInput("FBioPublication", "Bioavailability (%):", 100, min = 0, max = 100)
-    #   #              ,numericInput("clPublication", "Clearance (L/Hour):", 13, min = 1e-10, max = 1100)
-    #   #              ,numericInput("vdssPublication", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-    #   #              ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
-    #   #              ,numericInput(inputId = "emax", "Emax (%)", 100, min = 0, max = 100)
-    #   #              ,numericInput(inputId = 'ec50',
-    #   #                            label = 'EC50/IC50 (nM)',value =50000)
-    #   #            )
-    #   #          ) #end of the second accordion
-    #   # )
-    # ),
-    
     ,expandOnHover = TRUE
     ,collapsed = TRUE
   ),
@@ -300,7 +243,7 @@ ui <- dashboardPage(
     )),
     
     tabsetPanel(id = "displayMain",
-                tabPanel(title = "Summary Board",
+                tabPanel(title = "Plan 1",
                          br(),
                          fluidRow(
                            box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
@@ -317,7 +260,7 @@ ui <- dashboardPage(
                                
                                shinycssloaders::withSpinner(
                                  
-                                 plotOutput("PK",height="400px")
+                                 plotOutput("PK1",height="400px")
                                )
                            ),
                            box(width = 6,collapsible = FALSE,title = "Probability of Target Attainment",
@@ -329,68 +272,47 @@ ui <- dashboardPage(
                                  width = 25
                                ),
                                shinycssloaders::withSpinner(
-                                 plotOutput("PTASteady"
+                                 DT::DTOutput("minMaxPTATable1")
+                               ),
+                               hr(),
+                               plotOutput("ECHist1",height = "120px"),
+                               shinycssloaders::withSpinner(
+                                 plotOutput("PTASteady1"
                                             # ,height="400px"
                                  )
                                )
+
                            )
                          )
-                         # fluidRow(
-                         #   box(width = 4,collapsible = FALSE, title = "Volume of Distribution",
-                         #       status = "navy",
-                         #       solidHeader = TRUE,
-                         #       shinycssloaders::withSpinner(
-                         #         plotOutput("vdPlot", height = "200px", click = "plot_click_vd")
-                         #       )),
-                         #   box(width = 4,collapsible = FALSE, title = "Clearance",
-                         #       status = "navy",
-                         #       solidHeader = TRUE,
-                         #       shinycssloaders::withSpinner(
-                         #         plotOutput("clPlot", height = "200px", click = "plot_click_cl")
-                         #       )),
-                         #   box(width = 4,collapsible = FALSE, title = "EC50/IC50",
-                         #       status = "orange",
-                         #       solidHeader = TRUE,
-                         #       # materialSwitch(inputId = "logEC50", label = "Log10",inline = TRUE, value = TRUE,
-                         #       #                status = "default"),
-                         #       shinycssloaders::withSpinner(
-                         #         plotOutput("ecPlot", height = "200px", click = "plot_click_ab")
-                         #       ))
-                         # )
-                ),
-                # tabPanel(title = "Pharmacokinetics"),
-                # tabPanel(title = "Pharmacodynamic"),
-                tabPanel(title = "Drug Information",
-                         # title = uiOutput("mainDisplay1"),
-                         value = "drugDataPanel",
-                         br(),
-                         # actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-                         #                    style="color: #fff; background-color: #001158; border-color: #001158"),
-                         fluidRow(style = "font-size: 75%",
-                                  box(width = 12,
-                                      collapsible = TRUE,status = "navy",
-                                      solidHeader = TRUE,
-                                      title = "Drug Candidates",
-                                      shinycssloaders::withSpinner(DT::DTOutput("drugCandidateTable"))
-                                  )),
-                         fluidRow(style = "font-size: 75%",
-                                  box(width = 12,
-                                      collapsible = TRUE,status = "olive",
-                                      solidHeader = TRUE,
-                                      title = "PK Parameters",
-                                      shinycssloaders::withSpinner(DT::DTOutput("drugPKTable"))
-                                  )
-                                  ,
-                                  box(width = 12,
-                                      collapsible = TRUE,status = "orange",
-                                      solidHeader = TRUE,
-                                      title = "EC50/IC50",
-                                      shinycssloaders::withSpinner(DT::DTOutput("drugICTable"))
-                                  )
-                         )#end of fluidRow
-                         
-                ),
-                selected = "Summary Board"
+                )
+                # ,tabPanel(title = "Drug Information",
+                #          value = "drugDataPanel",
+                #          br(),
+                #          fluidRow(style = "font-size: 75%",
+                #                   box(width = 12,
+                #                       collapsible = TRUE,status = "navy",
+                #                       solidHeader = TRUE,
+                #                       title = "Drug Candidates",
+                #                       shinycssloaders::withSpinner(DT::DTOutput("drugCandidateTable"))
+                #                   )),
+                #          fluidRow(style = "font-size: 75%",
+                #                   box(width = 12,
+                #                       collapsible = TRUE,status = "olive",
+                #                       solidHeader = TRUE,
+                #                       title = "PK Parameters",
+                #                       shinycssloaders::withSpinner(DT::DTOutput("drugPKTable"))
+                #                   )
+                #                   ,
+                #                   box(width = 12,
+                #                       collapsible = TRUE,status = "orange",
+                #                       solidHeader = TRUE,
+                #                       title = "EC50/IC50",
+                #                       shinycssloaders::withSpinner(DT::DTOutput("drugICTable"))
+                #                   )
+                #          )#end of fluidRow
+                #          
+                # ),
+                # selected = "Summary Board"
     )
     
   )#dashboardBody
