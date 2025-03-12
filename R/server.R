@@ -1,3 +1,21 @@
+rltSummaryText <- function(input){
+  # tempText <- HTML(paste("The dosing regimen includes:",
+  #                        "<ul>",
+  #                        "<li>Loading dose: ", input$init1_1_1*input$bw," mg;</li>",
+  #                        "<li>Maintenance dose: ",input$amt1_1_1*input$bw," mg;</li>",
+  #                        "<li>Dosing interval: ", input$ii1_1," hours;</li>",
+  #                        "<li>Treatment duration: ", input$D1_1," days;</li>",
+  #                        "</ul>"))
+  tempText <- HTML(paste("The dosing regimen includes:",
+                         "<ul>",
+                         "<li>Loading dose: ", input$init1_1_1*input$bw," mg; 
+                         Maintenance dose: ",input$amt1_1_1*input$bw," mg;
+                         Dosing interval: ", input$ii1_1," hours;
+                         Treatment duration: ", input$D1_1," days;</li>",
+                         "</ul>"))
+  return(tempText)
+}
+
 # define the plot function outside of the server
 pkVisualise <- function(testDF){
   ggplot(data=testDF$concentration_qt,aes(x=Time))+
@@ -19,21 +37,34 @@ pkVisualise <- function(testDF){
             strip.text.x = element_text(face = 'bold', size = 10))
 
 }
-ptaVisualise <- function(testDF){
+ptaVisualise <- function(testDF, controlFlow){
+  widthTemp <- max(testDF$pta90Steady$Concentration)/10
+  max_count <- nrow(controlFlow$ecHist)
+  # print(controlFlow$ecHist)
   ggplot(data=testDF$pta90Steady,aes(x=Concentration))+
     geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, size=1)+
     geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
+    geom_histogram(data = controlFlow$ecHist,binwidth= widthTemp,position = "identity",
+                   aes(value,
+                       y = after_stat(count/ nrow(controlFlow$ecHist)*100)#,fill = Virus
+                       ),alpha = 0.2)+
+
     xlab("EC90 (mg/L)")+
     ylab("PTA (%)")+
+    scale_y_continuous(
+      name = "PTA (%)",
+      sec.axis = sec_axis(
+        ~ ./100 * nrow(controlFlow$ecHist),
+        name = "EC90 Count"
+      ),breaks = seq(0, 100, by = 20),limits = c(0,100)
+    )+
     theme_bw()+
     theme(
       legend.position = "None"
     )+
     theme(legend.text=element_text(size=11))+
     guides(color = guide_legend(title = "Efficacy threshold"))+
-    ylim(-1,101)+
     xlim(0, max(testDF$pta90Steady$Concentration))+
-    # scale_color_discrete(name = "Threshold", labels = c("50% fT ≥ EC90", "70% fT ≥ EC90", "90% fT ≥ EC90")) +
     theme(axis.title.x = element_text(face = 'bold', size = 15),
           axis.title.y = element_text(face = 'bold', size = 15),
           axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
@@ -44,7 +75,7 @@ ecVisualise <- function(testDF, controlFlow){
   widthTemp <- max(testDF$pta90Steady$Concentration)/10
   pk <- ggplot()+
     geom_histogram(data = controlFlow$ecHist,binwidth= widthTemp,position = "identity",
-                   aes(value,after_stat(count),group = Virus, fill = Virus))+
+                   aes(value,after_stat(density),group = Virus, fill = Virus))+
     theme_bw()+
     xlim(0, max(testDF$pta90Steady$Concentration))+
     theme(legend.position = "none")+
@@ -62,13 +93,14 @@ ptaTable <- function(testDF){
   tempTable$Concentration <- round(tempTable$Concentration, 4)
   colnames(tempTable)[1] <- "EC90 (mg/L)" # Here can be replaced by the target threshold
   colnames(tempTable)[2] <- "Value (%)"
-  colnames(tempTable)[3] <- "Threshold (%)"
+  colnames(tempTable)[3] <- "Target"
   rownames(tempTable) <- c("Maximum PTA", "Minimum PTA")
   
-  rltTab <- datatable(tempTable
-            # ,container = sketch
-            , class = 'cell-border stripe'
-  )
+  # rltTab <- rhandsontable(tempTable, rowHeaders = NULL, width = 550, height = 300) %>%
+  #   hot_col("EC90 (mg/L)", format = "0.0000") %>%
+  #   hot_col("Value (%)", format = "0.0000") %>%
+  #   hot_col("Threshold (%)", )
+  rltTab <- tempTable
   return(rltTab)
 }
 
@@ -108,14 +140,7 @@ server <- function(input, output, session) {
   
   
   observeEvent(input$drugNameInput, {
-    # if(input$modelSelection != ""){
-    #   # 1902-2025: modify the drug selection and update the model list based on the drug selection
-    #   # if the drug from selected model matches the drug selection, then no modifications.
-    #   # if the drug from selected model is not matching the drug selection, then update the whole model list and show the drugbank data
-    #   updateSelectizeInput(session, inputId = 'drugNameInput', selected = mod_meta$drug)
-    #   return()
-    # }
-    
+
     if(input$drugNameInput != input$virusInput){
       drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==input$drugNameInput,]
       pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==input$drugNameInput,]
@@ -139,14 +164,19 @@ server <- function(input, output, session) {
       #update the pk/pd parameters
       choiceList <- c(50000)
       ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput),]
-      # print(ecParameter)
+
       if(nrow(ecParameter)!=0){
         choiceList <- ecParameter$standard_value[1]
         
         ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90
-        # print(ecParameter)
         controlFlow$ecHist <- ecParameter
-        tempRange <- ecParameter %>% group_by(Virus) %>% group_split
+        tempRange <- c()
+        if(is.na(input$virusInput) || input$virusInput==""){
+          tempRange[[1]] <- ecParameter
+        }else{
+          tempRange <- ecParameter %>% group_by(Virus) %>% group_split
+        }
+        
         tempStart <- c()
         tempEnd <- c()
         tempVirus <- c()
@@ -200,7 +230,6 @@ server <- function(input, output, session) {
       controlFlow$queryTable <- controlFlow$queryTable[,-c(6,7)]
     }
     
-    # print(any(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$queryTable$virus_names)))
     controlFlow$displayTable <- controlFlow$queryTable[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$queryTable$virus_names)),]
     controlFlow$displayTable <- controlFlow$displayTable[,-c(3:5)]
     updateSelectizeInput(inputId = 'drugNameInput', session = session,choices = sort(unique(controlFlow$displayTable$Name)))
@@ -296,31 +325,21 @@ server <- function(input, output, session) {
   output$modelSelectPanel <- renderUI({
     tagList(
       fluidRow(
-        # helpText("this will show to input one numeric to square"),
-        # column(
-        #   width = 6,
           selectizeInput(inputId = session$ns('modelSelection'),
                          width = "100%",
                          multiple = FALSE,
                          label = 'Model Library',
-                         choices = c("Select" = "",'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014")
+                         choices = c("Select" = "",
+                                     'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014",
+                                     'Tenofovir-Kawuma 2023-HIV patient' = "Tenofovir_Kawuma_2023")
           )
-        # ) # end of column 1
-        # ,column(
-        #   width = 6,
-        #   div(
-        #     style = "display: flex; justify-content: center; align-items: flex-end; height: 100%;",
-        #     actionButton(
-        #       inputId = "displayPKDetail", 
-        #       label = "Detailed Model", 
-        #       icon = tags$i(class = "fa-solid fa-plus"),
-        #       style = "color: #fff; background-color: #001158; border-color: #001158; height: 60px; width: 120px; font-size: 16px;",
-        #       class = 'btn-primary'
-        #     )#end of actionButton
-        #   )
-        # )#end of column 2
       )
       
+    )
+  })
+  output$summaryDisplay <- renderUI({
+    tagList(
+      h5("Welcome to PPP-COMPUTE demo.\n Please leave your comments.")
     )
   })
   ## End of the conditional Panel
@@ -347,7 +366,7 @@ server <- function(input, output, session) {
       return()
     }
     # print(is.null(input$modelSelection))
-    if(!is.null(input$modelSelection) && input$modelSelection == ""){
+    if(input$modelSwitch == TRUE && input$modelSelection == ""){
       showNotification("Error: PK/PD model is missing.", duration = 15, type = "error", session = session)
       
       showModal(shiny::modalDialog(title = "Error:",h6("A model needs to be provided."),easyClose = TRUE, size = "l"))
@@ -364,11 +383,12 @@ server <- function(input, output, session) {
           removeTab(inputId = "displayMain",target = paste("Plan", tabNo), session = session)
         }
       }
-      
+      tempLocal <- c()
       for (tabNo in 2:(rv$keep_track)){
         insertTab(inputId = "displayMain", 
                   tab = tabPanel(title = paste("Plan", tabNo),
                                  br(),
+                                 bs4ValueBoxOutput(paste0("rltSummary", tabNo), width = 11),
                                  fluidRow(
                                    box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
                                        status = "navy",
@@ -392,13 +412,20 @@ server <- function(input, output, session) {
                                          id = paste0("pdSidebar", tabNo),
                                          width = 25
                                        ),
+                                       h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
                                        shinycssloaders::withSpinner(
-                                         DT::DTOutput(paste0("minMaxPTATable", tabNo))
+                                         rHandsontableOutput(paste0("minMaxPTATable", tabNo))
                                        ),
                                        hr(),
-                                       plotOutput(paste0("ECHist", tabNo),height = "120px"),
+                                       h6("Figure: PTA based on the free drug plasma concentration"),
                                        shinycssloaders::withSpinner(
                                          plotOutput(paste0("PTASteady", tabNo))
+                                       ),
+                                       br(),
+                                       h6("Table: Predicted EC90 values towards the desired probabiltiy of target attainment"),
+                                       uiOutput(paste0("ecPTAWarning", tabNo)),
+                                       shinycssloaders::withSpinner(
+                                         rHandsontableOutput(paste0("ecPTA", tabNo))
                                        )
                                        
                                    )
@@ -413,23 +440,40 @@ server <- function(input, output, session) {
       rv$current_tab <- rv$keep_track
       lapply(1:(rv$keep_track), function(tabNo){
         testDF <- pkpdSimulationDynamic(input,output,controlFlow, tabNo)
-        resultRecord$result[[paste0(tabNo)]] <- testDF
-        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
-        output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF)})
-        output[[paste0("ECHist", tabNo)]] <- renderPlot({
-          if(nrow(controlFlow$ecHist)==0){
-            return()
-          }
-          ecVisualise(testDF, controlFlow)
+        tempLocal[[tabNo]] <<- testDF
+        
+        output[[paste0("rltSummary", tabNo)]] <- renderbs4ValueBox({
+          bs4ValueBox(
+            value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
+            subtitle = rltSummaryText(input),
+            width = 12
+            # ,icon = icon("fa fa-hospital-o")
+            # ,href = "#"
+          )
         })
-        output[[paste0("minMaxPTATable", tabNo)]] <- renderDT({
-          ptaTable(testDF)
-        },options = list(
-          autoWidth = TRUE,
-          columnDefs = list(list(width = '200px', targets = "_all"))
-        ))
+        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
+        output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
+        output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
+          rhandsontable(ptaTable(testDF), width = 500, rowHeaderWidth = 120,readOnly = TRUE, stretchH = "all") %>%
+            hot_cols(c(2:4), valign='htRight') %>%
+            hot_cols(colWidths = c(100, 100, 150))
+        })
+        output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
+          rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
+            hot_cols(c(2:4), valign='htRight') %>%
+            hot_cols(colWidths = c(150, 100, 150))
+        })
+        if(nrow(testDF$ptaFull)==1){
+          output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
+            tagList(
+              HTML(paste0("<h6 style='color:red;'> Note: There are no illegible predicted ", input$targetEC," within the effective concentration range [",
+                          round(0.1*testDF$ec90,digits = 2),", ",
+                          round(2*testDF$ec90,digits = 2),"]."))
+            )
+          })
+        }
       })
-      
+      resultRecord$result <- tempLocal
     }else{
       if(rv$current_tab>1){
         for (tabNo in 2:rv$current_tab){
@@ -437,34 +481,78 @@ server <- function(input, output, session) {
         }
       }
       testDF <- c()
+      tempLocal <- c()
       tabNo <- 1
       testDF <- pkpdSimulationDynamic(input,output,controlFlow, tabNo)
-      resultRecord$result[[paste0(tabNo)]] <- testDF
-
-      output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
-      output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF)})
-      output[[paste0("ECHist", tabNo)]] <- renderPlot({
-        if(nrow(controlFlow$ecHist)==0){
-          return()
-        }
-        ecVisualise(testDF, controlFlow)
+      tempLocal[[1]] <- testDF
+      resultRecord$result <- tempLocal
+      # print(testDF$ptaFull)
+      
+      output[[paste0("rltSummary", tabNo)]] <- renderbs4ValueBox({
+        bs4ValueBox(
+          value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
+          subtitle = rltSummaryText(input),
+          width = 12
+          # ,icon = icon("fa fa-hospital-o")
+          # ,href = "#"
+        )
       })
-      output[[paste0("minMaxPTATable", tabNo)]] <- renderDT({
-        ptaTable(testDF)
-      },options = list(
-        autoWidth = TRUE,
-        columnDefs = list(list(width = '200px', targets = "_all"))
-      ))
+      output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
+      output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
+      output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
+        rhandsontable(ptaTable(testDF), width = 500, rowHeaderWidth = 120,readOnly = TRUE, stretchH = "all") %>%
+          hot_cols(c(2:4), valign='htRight') %>%
+          hot_cols(colWidths = c(100, 100, 150))
+      })
+      output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
+        rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
+          hot_cols(c(2:4), valign='htRight') %>%
+          hot_cols(colWidths = c(150, 100, 150))
+      })
+      if(nrow(testDF$ptaFull)==1){
+        output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
+          tagList(
+            HTML(paste0("<h6 style='color:red;'> Note: There are no illegible predicted ", input$targetEC," within the effective concentration range [",
+                        round(0.1*testDF$ec90,digits = 2),", ",
+                        round(2*testDF$ec90,digits = 2),"]."))
+          )
+        })
+      }
     }
     
+    #plot on the summary page
+    output$summaryDisplay <- renderUI({NULL})
+    summaryDF <- c()
+    # print(length(resultRecord$result))
+    for(i in 1:length(resultRecord$result)){
+      summaryDF$plan <- append(summaryDF$plan, paste("Plan", i))
+      # print(resultRecord$result[[(i)]])
+      summaryDF$min <- append(summaryDF$min, resultRecord$result[[(i)]]$ptaMinMax[2,]$PTA)
+      summaryDF$max <- append(summaryDF$max, resultRecord$result[[(i)]]$ptaMinMax[1,]$PTA)
+    }
+    summaryDF <- as_tibble(summaryDF)
+    # print(summaryDF)
+    output$summaryPlot <- renderPlot({
+      ggplot(summaryDF, aes(x = plan)) +
+        geom_errorbar(aes(ymin = min, ymax = max), 
+                      width = 0.2, position = position_dodge(0.9)) +
+        labs(x = "Dosing Regimen",
+             y = "PTA (%)") +
+        theme_minimal() +
+        scale_fill_brewer(palette = "Set2")+
+        theme(axis.title.x = element_text(face = 'bold', size = 15),
+              axis.title.y = element_text(face = 'bold', size = 15),
+              axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
+              axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
+              strip.text.x = element_text(face = 'bold', size = 10))
+    })
   })
   
   observeEvent(input$modelSwitch, {
     if(input$modelSwitch == FALSE){
       if(input$drugNameInput != input$virusInput){
         drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==input$drugNameInput,]
-        # print(a)
-        #       ec50List <- dbGetQuery(pppDB, paste("SELECT
+        # ec50List <- dbGetQuery(pppDB, paste("SELECT
         #       bio.chembl_id,
         #       bio.standard_type AS Type,
         #       bio.standard_value AS Value,
@@ -498,13 +586,17 @@ server <- function(input, output, session) {
         #update the pk/pd parameters
         choiceList <- c(50000)
         ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput),]
-        # print(ecParameter)
         if(nrow(ecParameter)!=0){
           choiceList <- mean(ecParameter$standard_value)
           
-          ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3
-          # print(ecParameter)
-          tempRange <- ecParameter %>% group_by(Virus) %>% group_split
+          ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90
+          tempRange <- c()
+          if(is.na(input$virusInput) || input$virusInput==""){
+            tempRange[[1]] <- ecParameter
+          }else{
+            tempRange <- ecParameter %>% group_by(Virus) %>% group_split
+          }
+          
           tempStart <- c()
           tempEnd <- c()
           tempVirus <- c()
@@ -533,8 +625,8 @@ server <- function(input, output, session) {
       return()
     }
     
-    modName <- paste0("./mod_", input$modelSelection,".R")
-    if(modName!="./mod_.R"){
+    modName <- paste0("./Model/mod_", input$modelSelection,".R")
+    if(modName!="./Model/mod_.R"){
       source(modName)
     }else{
       return()

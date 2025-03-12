@@ -1,7 +1,4 @@
 library(bs4Dash)
-# library(bsplus)
-# library(bslib)
-# library(bsicons)
 library(htmltools)
 library(DT)
 library(fresh)
@@ -13,11 +10,12 @@ library(shinyhelper)
 library(ggplot2)
 library(dplyr)
 library(rxode2)
-# library(RxODE)
 library(units)
 library(DBI)
 library(measurements)
 library(purrr)
+library(readr)
+library(rhandsontable)
 
 # source("staticInfo.R")
 source("rxode_module.R")
@@ -125,9 +123,6 @@ ui <- dashboardPage(
         fluidRow(
           column(width = 11, #offset = 3,
                  prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
-                 # switchInput("modelSwitch",label = "Using Model Library",inline = FALSE,
-                 #             width = "100%",
-                 #             value = FALSE,labelWidth = "400px",handleWidth = "100px")
           )
         ),
         conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
@@ -153,16 +148,17 @@ ui <- dashboardPage(
         title = "PK/PD Target",
         status = "navy",
         collapsed = TRUE,
-        # selectizeInput("targetSelection", label = "PK/PD Target", 
-        #             choices = c("50% fT ≥ EC90","70% fT ≥ EC90","90% fT ≥ EC90",
-        #                         "50% fT ≥ EC50","70% fT ≥ EC50","90% fT ≥ EC50"
-        #                         ),
-        #             selected = "50% fT ≥ EC90"),
         fluidRow(
-          selectizeInput("targetThreshold", label = "PTA Threshold", 
+          selectizeInput("targetThreshold", label = "fT", 
                          choices = c("50%" = 0.5, "60%" = 0.6, "70%" = 0.7, "80%" = 0.8, "90%" = 0.9),width = "40%"),
-          h5(HTML(paste("<br/><br/> fT ≥"))),
-          selectizeInput("targetEC", label = "PTA Target", 
+          # %>% 
+          #   helper(type = "inline",
+          #          title = "Free Time Threshold",
+          #          content = c('Time during which free drug concentrations (as a percentage of the dosing interval) exceed the PD parameter' ,
+          #                      ""),
+          #          size = "m", colour = "#001158"),
+          h6(HTML(paste("<br/><br/><br/> ≥"))),
+          selectizeInput("targetEC", label = "PD Parameter", 
                          choices = c("EC90"),width = "40%")
         )
         ,br()
@@ -185,11 +181,6 @@ ui <- dashboardPage(
                               style="color: #fff; background-color: #001158; border-color: #001158"
                               , class = 'rightAlign')
           )
-          # ,column(width = 5, #offset = 6,
-          #        actionButton(inputId = "removeDosingRegimen", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
-          #                     style="color: #fff; background-color: #001158; border-color: #001158"
-          #                     , class = 'rightAlign')
-          # )
         ),
         tabsetPanel(
           id = "dosePanel",
@@ -213,20 +204,13 @@ ui <- dashboardPage(
         status = "navy",
         collapsed = TRUE,
         numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
-        # ,actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-        #              style="color: #fff; background-color: #001158; border-color: #001158"
-        #              , class = 'rightAlign')
       )
       
     ), #end of the first accordion
     ,expandOnHover = TRUE
-    ,collapsed = TRUE
+    ,collapsed = FALSE
   ),
   footer = bs4DashFooter(
-    # left = a(
-    #   href = "https://twitter.com/divadnojnarg",
-    #   target = "_blank", "@DivadNojnarg",
-    # ),
     left = span(tagList(
       tags$img(src = "LU_logo.png", width = "80px")
       ,tags$img(src = "LACDR_logo.png", width = "80px")
@@ -243,12 +227,24 @@ ui <- dashboardPage(
     )),
     
     tabsetPanel(id = "displayMain",
+                tabPanel(title = "Summary",
+                         br(),
+                         uiOutput("summaryDisplay"),
+                         fluidRow(
+                           box(width = 8,status = "navy", solidHeader = TRUE,
+                               shinycssloaders::withSpinner(
+                                 plotOutput("summaryPlot", width = "500px")
+                               )
+                           )
+                         )
+                         
+                ),
                 tabPanel(title = "Plan 1",
                          br(),
+                         bs4ValueBoxOutput("rltSummary1", width = 11),
                          fluidRow(
                            box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
                                status = "navy",
-                               # tags$h5("Pharmacokinetics"),
                                solidHeader = TRUE,
                                # br(),
                                sidebar = boxSidebar(
@@ -264,55 +260,35 @@ ui <- dashboardPage(
                                )
                            ),
                            box(width = 6,collapsible = FALSE,title = "Probability of Target Attainment",
-                               # tags$h5("Pharmacodynamics"),
                                status = "olive",
                                solidHeader = TRUE,
                                sidebar = boxSidebar(
                                  id = "pdSidebar",
                                  width = 25
                                ),
+                               h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                               # Here is the general title for adding the free/total drug title 
+                               # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
+                               # h6(paste("PTA based on the free drug plasma concentration")),
                                shinycssloaders::withSpinner(
-                                 DT::DTOutput("minMaxPTATable1")
+                                 rHandsontableOutput("minMaxPTATable1")
                                ),
                                hr(),
-                               plotOutput("ECHist1",height = "120px"),
+                               h6("Figure: PTA based on the free drug plasma concentration"),
                                shinycssloaders::withSpinner(
-                                 plotOutput("PTASteady1"
-                                            # ,height="400px"
-                                 )
+                                 plotOutput("PTASteady1")
+                               ),
+                               br(),
+                               h6("Table: Predicted EC90 values towards the desired probabiltiy of target attainment"),
+                               uiOutput("ecPTAWarning1"),
+                               # 80% 90% 95% 99% 
+                               shinycssloaders::withSpinner(
+                                 rHandsontableOutput("ecPTA1")
                                )
 
                            )
                          )
                 )
-                # ,tabPanel(title = "Drug Information",
-                #          value = "drugDataPanel",
-                #          br(),
-                #          fluidRow(style = "font-size: 75%",
-                #                   box(width = 12,
-                #                       collapsible = TRUE,status = "navy",
-                #                       solidHeader = TRUE,
-                #                       title = "Drug Candidates",
-                #                       shinycssloaders::withSpinner(DT::DTOutput("drugCandidateTable"))
-                #                   )),
-                #          fluidRow(style = "font-size: 75%",
-                #                   box(width = 12,
-                #                       collapsible = TRUE,status = "olive",
-                #                       solidHeader = TRUE,
-                #                       title = "PK Parameters",
-                #                       shinycssloaders::withSpinner(DT::DTOutput("drugPKTable"))
-                #                   )
-                #                   ,
-                #                   box(width = 12,
-                #                       collapsible = TRUE,status = "orange",
-                #                       solidHeader = TRUE,
-                #                       title = "EC50/IC50",
-                #                       shinycssloaders::withSpinner(DT::DTOutput("drugICTable"))
-                #                   )
-                #          )#end of fluidRow
-                #          
-                # ),
-                # selected = "Summary Board"
     )
     
   )#dashboardBody
