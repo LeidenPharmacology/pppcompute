@@ -226,7 +226,7 @@ ui <- dashboardPage(
                          br(),
                          uiOutput("summaryDisplay"),
                          fluidRow(
-                           box(width = 8,status = "navy", solidHeader = TRUE,
+                           box(width = 12,status = "navy", solidHeader = TRUE,
                                shinycssloaders::withSpinner(
                                  plotOutput("summaryPlot", width = "500px")
                                )

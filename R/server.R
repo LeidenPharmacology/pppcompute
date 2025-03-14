@@ -118,7 +118,8 @@ server <- function(input, output, session) {
   rv$current_tab <- 1
   
   #locally load the connection of the database
-  pppDB <- dbConnect(RSQLite::SQLite(), paste0(dirname(getwd()),"/R/Data/PPP_db.sqlite"))
+  # pppDB <- dbConnect(RSQLite::SQLite(), paste0(dirname(getwd()),"/R/Data/PPP_db.sqlite"))
+  pppDB <- dbConnect(RSQLite::SQLite(), paste0("Data/PPP_db.sqlite"))
   observe({
     controlFlow$virusList <- dbReadTable(pppDB, "Virus_Info")
     
