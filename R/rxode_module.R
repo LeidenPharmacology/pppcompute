@@ -97,7 +97,10 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   CL <- input$cl  * (input$bw/70)^0.75   # L/hr
   a <- controlFlow$queryTable
   MW <- a[a$Name==input$drugNameInput,]$full_MW[1]
-  EC50 <- as.numeric(input$ec50)*MW/1e3/1e3 #nMol * g/mol/1e3 = micrograms(mug) / 1e3 = milligram(mg)
+  # print(controlFlow$ecHist)
+  tempEC50 <- as.numeric(controlFlow$ecHist$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  EC50 <- mean(tempEC50)
+  # EC50 <- as.numeric(input$ec50)*MW/1e3/1e3 #nMol * g/mol/1e3 = micrograms(mug) / 1e3 = milligram(mg)
   ecMin <- as.numeric(controlFlow$ecRecord[1,]$from)
   ecMax <- as.numeric(controlFlow$ecRecord[1,]$to)
   
@@ -143,6 +146,9 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   if(steadyTime>=tempD1*24){
     steadyTime <- tempD1*24-24
   }
+  # print(head(quantile_concentration))
+  minCon <- min(quantile_concentration$qt_025)
+  maxCon <- max(quantile_concentration$qt_975)
   
   results <- c()
   results$pk_data <- as_tibble(pk_data)
@@ -151,41 +157,42 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   results$auc_qt <- quantile_AUC
   results$ec50 <- EC50
   results$ec90 <- EC50*(90/(100-90))^(sqrt(1)) #the function is prop = 90%, EC90 = (prop/(100-prop))^(sqrt(Hill))*EC50
-  thValue <- parse_number(input$targetThreshold)
+  req(input$targetThreshold)
+  if(is.null(input$targetThreshold)){
+    thValue <- 50
+  }else{
+    thValue <- parse_number(input$targetThreshold)
+  }
+  
   results$pta90 <- summarisePTA(results$pk_data, results$ec90,ptaTh = c(thValue))
   results$pta90Steady <- summarisePTA(results$pk_data, results$ec90, ptaTh = c(thValue),
                                       tau = steadyTime, steadyStay = TRUE)
   results$ptaMinMax <- summarisePTA(results$pk_data, c(ecMin, ecMax), ptaTh = c(thValue),
                                     tau = steadyTime, steadyStay = TRUE, exactEC = TRUE)
-  tempTable <- summarisePTA.Full(results$pk_data, results$ec90, ptaTh = c(thValue),
-                                    tau = steadyTime, steadyStay = TRUE)
-  # tempTable to get the threshold from 80%, 90%, 95%, 99% PTA.
-  # print(head(tempTable))
-  tempRows80 <- tempTable[tempTable$PTA >= 80, ]
-  results$ptaFull <- tempRows80[nrow(tempRows80),]
-  tempRows90 <- tempRows80[tempRows80$PTA >= 90, ]
-  tempRows95 <- tempRows80[tempRows80$PTA >= 95, ]
-  tempRows99 <- tempRows80[tempRows80$PTA >= 99, ]
-  results$ptaFull <- rbind(results$ptaFull, tempRows90[nrow(tempRows90),])
-  results$ptaFull <- rbind(results$ptaFull, tempRows95[nrow(tempRows95),])
-  results$ptaFull <- rbind(results$ptaFull, tempRows99[nrow(tempRows99),])
-
-  #Here is the situation of no illegible ec90 for the output.
-  if(nrow(results$ptaFull)==0){
-    results$ptaFull <- data.frame(
-      Concentration = 0.1*results$ec90, PTA = 0, Threshold = paste0(thValue*100, "% fT ≥ EC90")
-    )
-  }else if(length(unique(results$ptaFull$Concentration))==1){ #Here is the situation of all PTA are 100 within our range.
-    print(results$ptaFull)
-    results$ptaFull <- data.frame(
-      Concentration = 2*results$ec90, PTA = 100, Threshold = paste0(thValue*100, "% fT ≥ EC90")
-    )
-  }
-  
-  #This line onwards needs to move to the new function for the code cleaness 
-  colnames(results$ptaFull)[1] <- "Predicted EC90 (mg/L)"
-  colnames(results$ptaFull)[2] <- "PTA (%)"
-  colnames(results$ptaFull)[3] <- "Target"
+  # tempTable <- summarisePTA.Full(results$pk_data, results$ec90, ptaTh = c(thValue),
+  #                                   tau = steadyTime, steadyStay = TRUE, minLogCon = minCon, maxLogCon = maxCon)
+  # # tempTable to get the threshold from 80%, 90%, 95%, 99% PTA.
+  # # print(head(tempTable))
+  # tCheck <- summarisePTA.Full.Check(results$pk_data, results$ec90, ptaTh = c(thValue),tau = steadyTime, steadyStay = TRUE)
+  # results$ptaFull <- tCheck
+  # 
+  # 
+  # #Here is the situation of no illegible ec90 for the output.
+  # if(nrow(results$ptaFull)==0){
+  #   results$ptaFull <- data.frame(
+  #     Concentration = 0.1*results$ec90, PTA = 0, Threshold = paste0(thValue*100, "% fT ≥ EC90")
+  #   )
+  # }else if(length(unique(results$ptaFull$Concentration))==1){ #Here is the situation of all PTA are 100 within our range.
+  #   # print(results$ptaFull)
+  #   results$ptaFull <- data.frame(
+  #     Concentration = 2*results$ec90, PTA = 100, Threshold = paste0(thValue*100, "% fT ≥ EC90")
+  #   )
+  # }
+  # 
+  # #This line onwards needs to move to the new function for the code cleaness 
+  # colnames(results$ptaFull)[1] <- "Predicted EC90 (mg/L)"
+  # colnames(results$ptaFull)[2] <- "PTA (%)"
+  # colnames(results$ptaFull)[3] <- "Target"
   return(results)
 }
 
@@ -198,16 +205,14 @@ calPTA <- function(pkData, threshold){
   return(numOver/length(pkData))
 }
 
-
 summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE){
   
   result <- c()
-  
+  thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
   
   if(steadyStay){
     #the PTA in the steady phase
     for(j in 1:length(ptaTh)){
-      thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
       if(exactEC){
         thList <- c(ec)
       }
@@ -232,7 +237,6 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
   }else{
     #the PTA in the first 24 hours
     for(j in 1:length(ptaTh)){
-      thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
       if(exactEC){
         thList <- c(ec)
       }
@@ -258,60 +262,47 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
   return(result)
 }
 
-summarisePTA.Full <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE){
+#' get the input from the results, estimated EC from PTA
+#' @param pkData the input list of drug concentration
+
+#' @return percentage of the time over threshold
+calEC <- function(thList, pta, indData, ptaTh, tau){
   
+  
+  tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
+  for(i in 1:length(indData)){
+    tempIndSim <- indData[[i]]
+    tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
+  }
+  
+  tempInd <- ifelse(tempInd>=ptaTh, 1,0)
+  tempPercentage <- colSums(tempInd, dims = 1)
+  
+  value <- tempPercentage/length(indData)*100 #to make it into percentage
+  
+  return(value-pta)
+}
+summarisePTA.Full.Check <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ptaTarget = c(0.8,0.9,0.95,0.99)){
   result <- c()
-  
-  thList <- seq(0.1,2, by = 0.01)*ec
-  if(steadyStay){
-    #the PTA in the steady phase
-    for(j in 1:length(ptaTh)){
+  #the PTA in the steady phase
+  for(j in 1:length(ptaTh)){
+    
+    if(exactEC){
+      thList <- c(ec)
+    }
+    indData <- pk_data %>% group_by(id) %>% group_split
+    for(k in 1:length(ptaTarget)){
+      quantile_PTA <- data.frame(Concentration = NA, PTA = NA, Threshold = NA)
       
-      if(exactEC){
-        thList <- c(ec)
-      }
-      indData <- pk_data %>% group_by(id) %>% group_split
-      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
+      tempSol <- uniroot(calEC, interval = c(0, 10)*ec, pta = ptaTarget[k], indData = indData, ptaTh = ptaTh[j], tau = tau)
       
-      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
-      for(i in 1:length(indData)){
-        tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
-      }
-      
-      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
-      tempPercentage <- colSums (tempInd, dims = 1)
-      
-      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
-      # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
+      quantile_PTA$PTA <- ptaTarget[k]*100
+      quantile_PTA$Concentration <- tempSol$root
       quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
+      # print(quantile_PTA)
       result <- rbind(result, quantile_PTA)
     }
     
-  }else{
-    #the PTA in the first 24 hours
-    for(j in 1:length(ptaTh)){
-      # thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
-      if(exactEC){
-        thList <- c(ec)
-      }
-      indData <- pk_data %>% group_by(id) %>% group_split
-      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
-      
-      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
-      for(i in 1:length(indData)){
-        tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time<=tau,]$C_centr, x)}))
-      }
-      
-      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
-      tempPercentage <- colSums (tempInd, dims = 1)
-      
-      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
-      result <- rbind(result, quantile_PTA)
-    }
   }
-  
   return(result)
 }

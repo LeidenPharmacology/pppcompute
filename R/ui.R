@@ -4,6 +4,7 @@ library(DT)
 library(fresh)
 library(shiny)
 library(shinyWidgets)
+library(shinyjs)
 library(RSQLite)
 library(readxl)
 library(shinyhelper)
@@ -16,8 +17,8 @@ library(measurements)
 library(purrr)
 library(readr)
 library(rhandsontable)
+library(cowplot)
 
-# source("staticInfo.R")
 source("rxode_module.R")
 
 css <- c(
@@ -105,14 +106,19 @@ ui <- dashboardPage(
                        label = 'Virus Name',
                        choices = c('')
         ),
-        br(),br(),br()
+        tags$style(type='text/css', 
+                     ".selectize-dropdown-content {
+                                       max-height: 110px; ## CHANGE THIS
+                                       }"
+        )
+        ,br()
         ,br()
         ,br()
         ,br()
       ),
       
       accordionItem(
-        title = "Drug and PK/PD Parameters",
+        title = "Drug and Pharmacokinetic Parameters",
         status = "navy",
         collapsed = TRUE,
         
@@ -139,31 +145,20 @@ ui <- dashboardPage(
                  ,conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
           )
         )
-        ,hr()
-        ,selectInput("pdSelect", "PD Model", choices = c("Empirical", "Mechanistic"), selected = "Empirical")
-        ,conditionalPanel("input.pdSelect == 'Empirical'", uiOutput("pdTargetPanelEmpirical"))
-        ,conditionalPanel("input.pdSelect == 'Mechanistic'", uiOutput("pdTargetPanelMechanistic"))
+        # ,hr()
+        
       ),
       accordionItem(
-        title = "PK/PD Target",
+        title = "Pharmacodynamic Parameters",
         status = "navy",
         collapsed = TRUE,
         fluidRow(
-          selectizeInput("targetThreshold", label = "fT", 
-                         choices = c("50%" = 0.5, "60%" = 0.6, "70%" = 0.7, "80%" = 0.8, "90%" = 0.9),width = "40%"),
-          # %>% 
-          #   helper(type = "inline",
-          #          title = "Free Time Threshold",
-          #          content = c('Time during which free drug concentrations (as a percentage of the dosing interval) exceed the PD parameter' ,
-          #                      ""),
-          #          size = "m", colour = "#001158"),
-          h6(HTML(paste("<br/><br/><br/> ≥"))),
-          selectizeInput("targetEC", label = "PD Parameter", 
-                         choices = c("EC90"),width = "40%")
-        )
-        ,br()
-        ,br()
-        ,br()
+          column(12,
+                 selectInput("pdSelect", "PD Model", choices = c("Empirical", "Mechanistic"), selected = "Empirical")
+          )
+        ),
+        conditionalPanel("input.pdSelect == 'Empirical'", uiOutput("pdTargetPanelEmpirical"))
+        ,conditionalPanel("input.pdSelect == 'Mechanistic'", uiOutput("pdTargetPanelMechanistic"))
         ,br()
         ,br()
         ,br()
@@ -241,9 +236,9 @@ ui <- dashboardPage(
                 ),
                 tabPanel(title = "Plan 1",
                          br(),
-                         bs4ValueBoxOutput("rltSummary1", width = 11),
+                         
                          fluidRow(
-                           box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
+                           box(width = 12,collapsible = FALSE,title = "Pharmacokinetics",
                                status = "navy",
                                solidHeader = TRUE,
                                # br(),
@@ -253,39 +248,46 @@ ui <- dashboardPage(
                                  materialSwitch(inputId = "logControl", label = "Log10",inline = TRUE, value = TRUE,
                                                 status = "warning")
                                ),
-                               
-                               shinycssloaders::withSpinner(
-                                 
-                                 plotOutput("PK1",height="400px")
+                               fluidRow(
+                                 column(8,
+                                        shinycssloaders::withSpinner(
+                                          
+                                          plotOutput(paste0("PK1"),height="280px")
+                                        )
+                                 ),
+                                 column(4,
+                                        bs4ValueBoxOutput(paste0("rltSummary1"), width = 12)
+                                 )
                                )
+                               
                            ),
-                           box(width = 6,collapsible = FALSE,title = "Probability of Target Attainment",
+                           
+                           
+                           box(width = 12,collapsible = FALSE,title = "Probability of Target Attainment",
                                status = "olive",
                                solidHeader = TRUE,
                                sidebar = boxSidebar(
                                  id = "pdSidebar",
                                  width = 25
                                ),
-                               h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
-                               # Here is the general title for adding the free/total drug title 
-                               # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
-                               # h6(paste("PTA based on the free drug plasma concentration")),
-                               shinycssloaders::withSpinner(
-                                 rHandsontableOutput("minMaxPTATable1")
-                               ),
-                               hr(),
-                               h6("Figure: PTA based on the free drug plasma concentration"),
-                               shinycssloaders::withSpinner(
-                                 plotOutput("PTASteady1")
-                               ),
-                               br(),
-                               h6("Table: Predicted EC90 values towards the desired probabiltiy of target attainment"),
-                               uiOutput("ecPTAWarning1"),
-                               # 80% 90% 95% 99% 
-                               shinycssloaders::withSpinner(
-                                 rHandsontableOutput("ecPTA1")
+                               fluidRow(
+                                 column(8,
+                                        h6("Figure: PTA based on the free drug plasma concentration"),
+                                        shinycssloaders::withSpinner(
+                                          plotOutput("PTASteady1",height="400px")
+                                        )
+                                        # ,plotOutput("ecHist1",height="100px")
+                                 ),
+                                 column(4,
+                                        h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                        # Here is the general title for adding the free/total drug title 
+                                        # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
+                                        # h6(paste("PTA based on the free drug plasma concentration")),
+                                        shinycssloaders::withSpinner(
+                                          rHandsontableOutput("minMaxPTATable1")
+                                        )
+                                 )
                                )
-
                            )
                          )
                 )

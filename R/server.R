@@ -1,3 +1,5 @@
+fmt<-function(x){format(x,nsmall = 2,scientific = FALSE)}
+
 rltSummaryText <- function(input){
   # tempText <- HTML(paste("The dosing regimen includes:",
   #                        "<ul>",
@@ -38,26 +40,13 @@ pkVisualise <- function(testDF){
 
 }
 ptaVisualise <- function(testDF, controlFlow){
-  widthTemp <- max(testDF$pta90Steady$Concentration)/10
-  max_count <- nrow(controlFlow$ecHist)
-  # print(controlFlow$ecHist)
-  ggplot(data=testDF$pta90Steady,aes(x=Concentration))+
+  print(testDF$pta90Steady)
+  p1 <- ggplot(data=testDF$pta90Steady,aes(x=Concentration))+
     geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, size=1)+
     geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
-    geom_histogram(data = controlFlow$ecHist,binwidth= widthTemp,position = "identity",
-                   aes(value,
-                       y = after_stat(count/ nrow(controlFlow$ecHist)*100)#,fill = Virus
-                       ),alpha = 0.2)+
-
-    xlab("EC90 (mg/L)")+
+    xlab("")+
     ylab("PTA (%)")+
-    scale_y_continuous(
-      name = "PTA (%)",
-      sec.axis = sec_axis(
-        ~ ./100 * nrow(controlFlow$ecHist),
-        name = "EC90 Count"
-      ),breaks = seq(0, 100, by = 20),limits = c(0,100)
-    )+
+    ylim(0,100)+
     theme_bw()+
     theme(
       legend.position = "None"
@@ -65,19 +54,21 @@ ptaVisualise <- function(testDF, controlFlow){
     theme(legend.text=element_text(size=11))+
     guides(color = guide_legend(title = "Efficacy threshold"))+
     xlim(0, max(testDF$pta90Steady$Concentration))+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
+    theme(axis.title.x=element_blank(),
+          axis.text.x=element_blank(),
+          axis.ticks.x=element_blank(),
           axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 10))
-} 
-ecVisualise <- function(testDF, controlFlow){
-  widthTemp <- max(testDF$pta90Steady$Concentration)/10
-  pk <- ggplot()+
+          axis.text.y = element_text(face = 'bold', size = 10, color = 'black')
+          )
+  
+  widthTemp <- max(testDF$pta90Steady$Concentration)/20
+  p2 <- ggplot()+
     geom_histogram(data = controlFlow$ecHist,binwidth= widthTemp,position = "identity",
-                   aes(value,after_stat(density),group = Virus, fill = Virus))+
+                   aes(value,y = after_stat(count)),alpha = 0.2)+
     theme_bw()+
     xlim(0, max(testDF$pta90Steady$Concentration))+
+    # scale_y_discrete(name = fmt_dcimals(2))+
+    # scale_y_continuous(labels = fmt)+
     theme(legend.position = "none")+
     theme(axis.title.x = element_text(face = 'bold', size = 15),
           axis.title.y = element_text(face = 'bold', size = 15),
@@ -85,12 +76,14 @@ ecVisualise <- function(testDF, controlFlow){
           axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
           strip.text.x = element_text(face = 'bold', size = 10),
     )+
-    xlab("")
-  return(pk)
-}
+    xlab("EC90 (mg/L)")
+  
+  return(plot_grid(p1,p2, align = "hv", ncol = 1, rel_heights = c(3/4, 1/4)))
+} 
+
 ptaTable <- function(testDF){
   tempTable <- (testDF$ptaMinMax)
-  tempTable$Concentration <- round(tempTable$Concentration, 4)
+  tempTable$Concentration <- (tempTable$Concentration)
   colnames(tempTable)[1] <- "EC90 (mg/L)" # Here can be replaced by the target threshold
   colnames(tempTable)[2] <- "Value (%)"
   colnames(tempTable)[3] <- "Target"
@@ -114,7 +107,7 @@ server <- function(input, output, session) {
   controlFlow$vdss <- reactiveValues()
   controlFlow$cl <- reactiveValues()
   controlFlow$ecRecord <- reactiveValues()
-  controlFlow$ecHist <- reactiveValues()
+  controlFlow$ecHist <- reactiveValues() # this is parameter containing EC90 values
   controlFlow$virusList <- reactiveValues()
   controlFlow$omega <- c(0.2^2, 0.2^2) #c("est.vd", "est.cl")
   controlFlow$simulate <- reactiveValues()
@@ -313,8 +306,26 @@ server <- function(input, output, session) {
   ## All conditional Panel Input here 
   output$pdTargetPanelEmpirical <- renderUI({
     tagList(
-      numericInput(inputId = session$ns("emax"), "Emax (%)", 100, min = 0, max = 100)
-      ,numericInput(inputId = session$ns('ec50'),'EC50 or IC50 (nmol/L)',value =50000)
+      column(12,
+             fluidRow(
+               selectizeInput("targetThreshold", label = "fT", 
+                              choices = c("50%" = 0.5, "60%" = 0.6, "70%" = 0.7, "80%" = 0.8, "90%" = 0.9),width = "47%"),
+               strong(h6(HTML(paste("<br/><br/><br/> ≥")))),
+               selectizeInput("targetEC", label = "PD Parameter", 
+                              choices = c("EC50", "EC90"),selected = "EC90", width = "50%"),
+               
+             )
+      )
+      ,conditionalPanel("input.targetEC == 'EC90'", uiOutput("hillPanel"))
+    )
+  })
+  output$hillPanel <- renderUI({
+    tagList(
+      column(12,
+             fluidRow(
+               numericInput(inputId = session$ns("hill"), "Emax Hill Parameter", 1, min = 0, width = "100%")# Hill added after the EC90
+             )
+      )
     )
   })
   output$pdTargetPanelMechanistic <- renderUI({
@@ -357,11 +368,11 @@ server <- function(input, output, session) {
       #Stop the confirmation
       return()
     }
-    if(!(any(is.numeric(c(input$vdss,input$cl,input$ec50))))||any(is.na(c(input$vdss,input$cl,input$ec50)))){
+    if(!(any(is.numeric(c(input$vdss,input$cl))))||any(is.na(c(input$vdss,input$cl)))){
       
-      showNotification("Error: Volume of Distribution, Clearance or EC50 is missing.", duration = 15, type = "error", session = session)
+      showNotification("Error: Volume of Distribution or Clearance is missing.", duration = 15, type = "error", session = session)
       
-      showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution, Clearance or EC50 need to be provided."),easyClose = TRUE, size = "l"))
+      showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution or Clearance need to be provided."),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
@@ -388,46 +399,58 @@ server <- function(input, output, session) {
         insertTab(inputId = "displayMain", 
                   tab = tabPanel(title = paste("Plan", tabNo),
                                  br(),
-                                 bs4ValueBoxOutput(paste0("rltSummary", tabNo), width = 11),
                                  fluidRow(
-                                   box(width = 6,collapsible = FALSE,title = "Pharmacokinetics",
+                                   box(width = 12,collapsible = FALSE,title = "Pharmacokinetics",
                                        status = "navy",
                                        solidHeader = TRUE,
+                                       # br(),
                                        sidebar = boxSidebar(
-                                         id = paste0("pkSidebar", tabNo),
+                                         id = "pkSidebar",
                                          width = 25,
-                                         materialSwitch(inputId = paste0("logControl", tabNo), label = "Log10",inline = TRUE, value = TRUE,
+                                         materialSwitch(inputId = "logControl", label = "Log10",inline = TRUE, value = TRUE,
                                                         status = "warning")
                                        ),
-                                       
-                                       shinycssloaders::withSpinner(
-                                         
-                                         plotOutput(paste0("PK", tabNo),height="400px")
+                                       fluidRow(
+                                         column(8,
+                                                shinycssloaders::withSpinner(
+                                                  
+                                                  plotOutput(paste0("PK", tabNo),height="280px")
+                                                )
+                                         ),
+                                         column(4,
+                                                bs4ValueBoxOutput(paste0("rltSummary", tabNo), width = 12)
+                                         )
                                        )
+                                       
+                                       
                                    ),
-                                   box(width = 6,collapsible = FALSE,title = "Probability of Target Attainment",
+                                   
+                                   
+                                   box(width = 12,collapsible = FALSE,title = "Probability of Target Attainment",
                                        status = "olive",
                                        solidHeader = TRUE,
                                        sidebar = boxSidebar(
-                                         id = paste0("pdSidebar", tabNo),
+                                         id = "pdSidebar",
                                          width = 25
                                        ),
-                                       h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
-                                       shinycssloaders::withSpinner(
-                                         rHandsontableOutput(paste0("minMaxPTATable", tabNo))
-                                       ),
-                                       hr(),
-                                       h6("Figure: PTA based on the free drug plasma concentration"),
-                                       shinycssloaders::withSpinner(
-                                         plotOutput(paste0("PTASteady", tabNo))
-                                       ),
-                                       br(),
-                                       h6("Table: Predicted EC90 values towards the desired probabiltiy of target attainment"),
-                                       uiOutput(paste0("ecPTAWarning", tabNo)),
-                                       shinycssloaders::withSpinner(
-                                         rHandsontableOutput(paste0("ecPTA", tabNo))
+                                       fluidRow(
+                                         column(8,
+                                                h6("Figure: PTA based on the free drug plasma concentration"),
+                                                shinycssloaders::withSpinner(
+                                                  plotOutput(paste0("PTASteady", tabNo),height="350px")
+                                                )
+                                                # ,plotOutput(paste0("ecHist", tabNo),height="100px")
+                                         ),
+                                         column(4,
+                                                h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                                # Here is the general title for adding the free/total drug title 
+                                                # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
+                                                # h6(paste("PTA based on the free drug plasma concentration")),
+                                                shinycssloaders::withSpinner(
+                                                  rHandsontableOutput(paste0("minMaxPTATable", tabNo))
+                                                )
+                                         )
                                        )
-                                       
                                    )
                                  )
                   ),
@@ -458,20 +481,18 @@ server <- function(input, output, session) {
             hot_cols(c(2:4), valign='htRight') %>%
             hot_cols(colWidths = c(100, 100, 150))
         })
-        output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
-          rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
-            hot_cols(c(2:4), valign='htRight') %>%
-            hot_cols(colWidths = c(150, 100, 150))
-        })
-        if(nrow(testDF$ptaFull)==1){
-          output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
-            tagList(
-              HTML(paste0("<h6 style='color:red;'> Note: There are no illegible predicted ", input$targetEC," within the effective concentration range [",
-                          round(0.1*testDF$ec90,digits = 2),", ",
-                          round(2*testDF$ec90,digits = 2),"]."))
-            )
-          })
-        }
+        # output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
+        #   rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
+        #     hot_cols(c(2:4), valign='htRight') %>%
+        #     hot_cols(colWidths = c(150, 100, 150))
+        # })
+        # if(nrow(testDF$ptaFull)==1){
+        #   output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
+        #     tagList(
+        #       HTML(paste0("<h6 style='color:red;'> Note: There are no eligible predicted ", input$targetEC,"."))
+        #     )
+        #   })
+        # }
       })
       resultRecord$result <- tempLocal
     }else{
@@ -497,6 +518,7 @@ server <- function(input, output, session) {
           # ,href = "#"
         )
       })
+      # output[[paste0("ecHist", tabNo)]] <- renderPlot({ecVisualise(testDF, controlFlow)})
       output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
       output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
       output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
@@ -504,20 +526,18 @@ server <- function(input, output, session) {
           hot_cols(c(2:4), valign='htRight') %>%
           hot_cols(colWidths = c(100, 100, 150))
       })
-      output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
-        rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
-          hot_cols(c(2:4), valign='htRight') %>%
-          hot_cols(colWidths = c(150, 100, 150))
-      })
-      if(nrow(testDF$ptaFull)==1){
-        output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
-          tagList(
-            HTML(paste0("<h6 style='color:red;'> Note: There are no illegible predicted ", input$targetEC," within the effective concentration range [",
-                        round(0.1*testDF$ec90,digits = 2),", ",
-                        round(2*testDF$ec90,digits = 2),"]."))
-          )
-        })
-      }
+      # output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
+      #   rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
+      #     hot_cols(c(1:3), valign='htRight') %>%
+      #     hot_cols(colWidths = c(150, 100, 150))
+      # })
+      # if(nrow(testDF$ptaFull)==1){
+      #   output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
+      #     tagList(
+      #       HTML(paste0("<h6 style='color:red;'> Note: There are no eligible predicted ", input$targetEC,"."))
+      #     )
+      #   })
+      # }
     }
     
     #plot on the summary page
@@ -538,6 +558,7 @@ server <- function(input, output, session) {
                       width = 0.2, position = position_dodge(0.9)) +
         labs(x = "Dosing Regimen",
              y = "PTA (%)") +
+        ylim(0,100)+
         theme_minimal() +
         scale_fill_brewer(palette = "Set2")+
         theme(axis.title.x = element_text(face = 'bold', size = 15),
