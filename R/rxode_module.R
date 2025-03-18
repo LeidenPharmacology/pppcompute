@@ -9,6 +9,7 @@ rxSetSeed(32)
 simulateReferenceModel <- function(dose, modelSelection){
 
   modName <- paste0("./Model/mod_", modelSelection,".R")
+  
   if(modName!="./Model/mod_.R"){
     source(modName)
   }else{
@@ -28,7 +29,6 @@ simulateReferenceModel <- function(dose, modelSelection){
 
 #' One-compartment model 
 simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaList){
-  
   mod <- RxODE({
     Vc <- tv.Vc*exp(eta.Vc)
     C_centr <- centr/Vc * fu
@@ -42,17 +42,12 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
     effDrug <- C_centr/(EC50+C_centr)
   })
   
-  # ev <- et(amountUnits="mg", timeUnits="hours") %>%
-  #   et(amt=dose$amount, addl = dose$nbr1, ii = dose$ii1, dosing.to="centr") %>%
-  #   et(0,day_total, length.out=100)%>%
-  #   et(id=1:100)
   ev <- eventTable()
-  # print(paste("Duration", dose$D1))
   ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.to = "centr")# loading dose
   ev$add.dosing(dose = dose$md,start.time = 0+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
   ev$add.sampling(seq(0,(dose$D1)*24, by=1))
   ev <- ev%>%et(id=1:100) 
-  # print(ev)
+  
   par1 <- c(Ka = 1,
             tv.CL = cl,
             # between subject variability
@@ -81,7 +76,6 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
 pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   dose <- c()
   tempNo <- currentNo
-  # print(tempNo)
   dose$ld <- input$bw*input[[paste0("init1_1_", tempNo)]]#loading dose
   dose$md <- input$bw*input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
   
@@ -97,14 +91,16 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   CL <- input$cl  * (input$bw/70)^0.75   # L/hr
   a <- controlFlow$queryTable
   MW <- a[a$Name==input$drugNameInput,]$full_MW[1]
-  # print(controlFlow$ecHist)
-  tempEC50 <- as.numeric(controlFlow$ecHist$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  tempEC50 <- as.numeric(controlFlow$ecHist$value)/(90/(100-90))^(sqrt(input$hill)) #Here is the original ec50 list
   EC50 <- mean(tempEC50)
-  # EC50 <- as.numeric(input$ec50)*MW/1e3/1e3 #nMol * g/mol/1e3 = micrograms(mug) / 1e3 = milligram(mg)
   ecMin <- as.numeric(controlFlow$ecRecord[1,]$from)
   ecMax <- as.numeric(controlFlow$ecRecord[1,]$to)
+  if(input$targetEC == 'EC50'){
+    ecMin <- ecMin/(90/(100-90))^(sqrt(input$hill))
+    ecMax <- ecMax/(90/(100-90))^(sqrt(input$hill))
+  }
   
-  if(is.null(input$modelSelection)){
+  if(!isTruthy(input$modelSelection)){
     pk_data <- simulateCoreOneCompartment(dose = dose,
                                           vd = Vd,
                                           cl = CL,
@@ -117,11 +113,10 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
                                       modelSelection = input$modelSelection)
   }
   
-  # print(head(pk_data$C_centr))
   time_points <- unique(pk_data$time)
   #concentration and effect quantile df
-  quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   
   for(i in 1:length(time_points)){
@@ -130,15 +125,15 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
     quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
     
-    qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
-    quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
+    # qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
+    # quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
     
-    qt <- quantile(sim_time$effDrug, prob = c(.025, .5, .975))
-    quantile_effect[i,2:4] <- c(qt[1], qt[2], qt[3])
+    # qt <- quantile(sim_time$effDrug, prob = c(.025, .5, .975))
+    # quantile_effect[i,2:4] <- c(qt[1], qt[2], qt[3])
   }
-  quantile_effect <- cbind(quantile_effect, site = "Total Plasma", EC50 = EC50)
+  # quantile_effect <- cbind(quantile_effect, site = "Total Plasma", EC50 = EC50)
   quantile_concentration <- cbind(quantile_concentration, site = "Total Plasma", EC50 = EC50)
-  quantile_AUC <- cbind(quantile_AUC, site = "Total Plasma", EC50 = EC50)
+  # quantile_AUC <- cbind(quantile_AUC, site = "Total Plasma", EC50 = EC50)
   
   #calculate the steady concentration time
   t0.5 <- 0.693*Vd/CL
@@ -146,53 +141,29 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   if(steadyTime>=tempD1*24){
     steadyTime <- tempD1*24-24
   }
-  # print(head(quantile_concentration))
   minCon <- min(quantile_concentration$qt_025)
   maxCon <- max(quantile_concentration$qt_975)
   
   results <- c()
   results$pk_data <- as_tibble(pk_data)
   results$concentration_qt <- quantile_concentration
-  results$effect_qt <- quantile_effect
-  results$auc_qt <- quantile_AUC
+  # results$effect_qt <- quantile_effect
+  # results$auc_qt <- quantile_AUC
   results$ec50 <- EC50
-  results$ec90 <- EC50*(90/(100-90))^(sqrt(1)) #the function is prop = 90%, EC90 = (prop/(100-prop))^(sqrt(Hill))*EC50
+  results$ec90 <- EC50*(90/(100-90))^(sqrt(input$hill)) #the function is prop = 90%, EC90 = (prop/(100-prop))^(sqrt(Hill))*EC50
+  
   req(input$targetThreshold)
   if(is.null(input$targetThreshold)){
     thValue <- 50
   }else{
     thValue <- parse_number(input$targetThreshold)
   }
-  
-  results$pta90 <- summarisePTA(results$pk_data, results$ec90,ptaTh = c(thValue))
+  results$pta50Steady <- summarisePTA(results$pk_data, results$ec50, ptaTh = c(thValue),
+                                      tau = steadyTime, steadyStay = TRUE, ecName = 'EC50')
   results$pta90Steady <- summarisePTA(results$pk_data, results$ec90, ptaTh = c(thValue),
                                       tau = steadyTime, steadyStay = TRUE)
   results$ptaMinMax <- summarisePTA(results$pk_data, c(ecMin, ecMax), ptaTh = c(thValue),
-                                    tau = steadyTime, steadyStay = TRUE, exactEC = TRUE)
-  # tempTable <- summarisePTA.Full(results$pk_data, results$ec90, ptaTh = c(thValue),
-  #                                   tau = steadyTime, steadyStay = TRUE, minLogCon = minCon, maxLogCon = maxCon)
-  # # tempTable to get the threshold from 80%, 90%, 95%, 99% PTA.
-  # # print(head(tempTable))
-  # tCheck <- summarisePTA.Full.Check(results$pk_data, results$ec90, ptaTh = c(thValue),tau = steadyTime, steadyStay = TRUE)
-  # results$ptaFull <- tCheck
-  # 
-  # 
-  # #Here is the situation of no illegible ec90 for the output.
-  # if(nrow(results$ptaFull)==0){
-  #   results$ptaFull <- data.frame(
-  #     Concentration = 0.1*results$ec90, PTA = 0, Threshold = paste0(thValue*100, "% fT ≥ EC90")
-  #   )
-  # }else if(length(unique(results$ptaFull$Concentration))==1){ #Here is the situation of all PTA are 100 within our range.
-  #   # print(results$ptaFull)
-  #   results$ptaFull <- data.frame(
-  #     Concentration = 2*results$ec90, PTA = 100, Threshold = paste0(thValue*100, "% fT ≥ EC90")
-  #   )
-  # }
-  # 
-  # #This line onwards needs to move to the new function for the code cleaness 
-  # colnames(results$ptaFull)[1] <- "Predicted EC90 (mg/L)"
-  # colnames(results$ptaFull)[2] <- "PTA (%)"
-  # colnames(results$ptaFull)[3] <- "Target"
+                                    tau = steadyTime, steadyStay = TRUE, exactEC = TRUE, ecName = input$targetEC)
   return(results)
 }
 
@@ -205,7 +176,7 @@ calPTA <- function(pkData, threshold){
   return(numOver/length(pkData))
 }
 
-summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE){
+summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ecName = 'EC90'){
   
   result <- c()
   thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
@@ -230,7 +201,7 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
       
       quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
       # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
+      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
       result <- rbind(result, quantile_PTA)
     }
     
@@ -254,7 +225,7 @@ summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadySt
       
       quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
       # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
+      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
       result <- rbind(result, quantile_PTA)
     }
   }
@@ -299,7 +270,6 @@ summarisePTA.Full.Check <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 2
       quantile_PTA$PTA <- ptaTarget[k]*100
       quantile_PTA$Concentration <- tempSol$root
       quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
-      # print(quantile_PTA)
       result <- rbind(result, quantile_PTA)
     }
     

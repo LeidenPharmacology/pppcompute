@@ -52,7 +52,27 @@ js <- c(
   "});",
   "});"
 )
+jsColour <- "
+      $(document).on('shiny:inputchanged', function(event) {
+        if (event.target.type === 'number') {
+          checkNumericInputs();
+        }
+      });
 
+      function checkNumericInputs() {
+        document.querySelectorAll('.shiny-bound-input[type=\"number\"]').forEach(function(input) {
+          if (input.value === '') {
+            input.style.backgroundColor = '#ffcccc';  // Light red
+          } else {
+            input.style.backgroundColor = '';
+          }
+        });
+      }
+
+      $(document).ready(function() {
+        checkNumericInputs();
+      });
+    "
 
 ui <- dashboardPage(
   title = "PPP Platform Demo",
@@ -71,10 +91,10 @@ ui <- dashboardPage(
     # fixed = FALSE,
     tags$head(tags$style(HTML(css)),
               tags$script(HTML(js))),
-    tags$style(HTML(".js-irs-0 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-0 .irs-bar {background: #001158}")),
-    tags$style(HTML(".js-irs-1 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-1 .irs-bar {background: #001158}")),
-    tags$style(HTML(".js-irs-2 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-2 .irs-bar {background: #001158}")),
-    tags$style(HTML(".js-irs-3 .irs-single, .js-irs-0 .irs-bar-edge, .js-irs-3 .irs-bar {background: #001158}")),
+    # tags$style(paste0(".shiny-input-number.form-control.shiny-bound-input {background-color: ", "#fa6", " !important;})")),
+    tags$head(
+      tags$script(HTML(jsColour))
+    ),
     tags$head(tags$style(".rightAlign{float:right;}")),
     tags$head(
       tags$style(HTML(".selectize-control {position: static;}"))
@@ -140,7 +160,7 @@ ui <- dashboardPage(
           ),
           column(6,
                  numericInput("ka", "Absorption Rate constant (/h):", 0.5, min = 0, max = 1)
-                 
+                 # ,tags$style(paste0("#", ("vdss"), "{background-color: ", "#F8D06B", " !important;})"))
                  ,numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
                  ,conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
           )
@@ -224,12 +244,19 @@ ui <- dashboardPage(
     tabsetPanel(id = "displayMain",
                 tabPanel(title = "Summary",
                          br(),
-                         uiOutput("summaryDisplay"),
+                         # uiOutput("summaryDisplay"),
                          fluidRow(
-                           box(width = 12,status = "navy", solidHeader = TRUE,
-                               shinycssloaders::withSpinner(
-                                 plotOutput("summaryPlot", width = "500px")
+                           box(width = 12,status = "navy", solidHeader = TRUE,collapsible = FALSE,
+                               fluidRow(
+                                 column(7,
+                                        shinycssloaders::withSpinner(
+                                          plotOutput("summaryPlot", height = "400px")
+                                        )),
+                                 column(5,
+                                        uiOutput("summaryPlan")
+                                 )
                                )
+                               
                            )
                          )
                          
@@ -274,12 +301,13 @@ ui <- dashboardPage(
                                  column(8,
                                         h6("Figure: PTA based on the free drug plasma concentration"),
                                         shinycssloaders::withSpinner(
-                                          plotOutput("PTASteady1",height="400px")
+                                          plotOutput("PTASteady1", height="350px")
                                         )
                                         # ,plotOutput("ecHist1",height="100px")
                                  ),
                                  column(4,
-                                        h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                        # h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                        uiOutput("minMaxPTATableTitle1"),
                                         # Here is the general title for adding the free/total drug title 
                                         # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
                                         # h6(paste("PTA based on the free drug plasma concentration")),

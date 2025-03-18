@@ -1,6 +1,6 @@
 fmt<-function(x){format(x,nsmall = 2,scientific = FALSE)}
 
-rltSummaryText <- function(input){
+rltSummaryText <- function(input, tabNo){
   # tempText <- HTML(paste("The dosing regimen includes:",
   #                        "<ul>",
   #                        "<li>Loading dose: ", input$init1_1_1*input$bw," mg;</li>",
@@ -10,10 +10,10 @@ rltSummaryText <- function(input){
   #                        "</ul>"))
   tempText <- HTML(paste("The dosing regimen includes:",
                          "<ul>",
-                         "<li>Loading dose: ", input$init1_1_1*input$bw," mg; 
-                         Maintenance dose: ",input$amt1_1_1*input$bw," mg;
-                         Dosing interval: ", input$ii1_1," hours;
-                         Treatment duration: ", input$D1_1," days;</li>",
+                         "<li>Loading dose: ", input[[paste0("init1_1_", tabNo)]]*input$bw," mg; 
+                         Maintenance dose: ",input[[paste0("amt1_1_", tabNo)]]*input$bw," mg;
+                         Dosing interval: ", input[[paste0("ii1_", tabNo)]]," hours;
+                         Treatment duration: ", input[[paste0("D1_", tabNo)]]," days;</li>",
                          "</ul>"))
   return(tempText)
 }
@@ -40,8 +40,12 @@ pkVisualise <- function(testDF){
 
 }
 ptaVisualise <- function(testDF, controlFlow){
-  print(testDF$pta90Steady)
-  p1 <- ggplot(data=testDF$pta90Steady,aes(x=Concentration))+
+  
+  tempDF <- testDF$pta90Steady
+  if(controlFlow$ecSelect == "EC50"){
+    tempDF <- testDF$pta50Steady
+  }
+  p1 <- ggplot(data=tempDF,aes(x=Concentration))+
     geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, size=1)+
     geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
     xlab("")+
@@ -53,7 +57,7 @@ ptaVisualise <- function(testDF, controlFlow){
     )+
     theme(legend.text=element_text(size=11))+
     guides(color = guide_legend(title = "Efficacy threshold"))+
-    xlim(0, max(testDF$pta90Steady$Concentration))+
+    xlim(0, max(tempDF$Concentration))+
     theme(axis.title.x=element_blank(),
           axis.text.x=element_blank(),
           axis.ticks.x=element_blank(),
@@ -61,12 +65,16 @@ ptaVisualise <- function(testDF, controlFlow){
           axis.text.y = element_text(face = 'bold', size = 10, color = 'black')
           )
   
-  widthTemp <- max(testDF$pta90Steady$Concentration)/20
+  widthTemp <- max(tempDF$Concentration)/20
+  tempHist <- controlFlow$ecHist
+  if(controlFlow$ecSelect == "EC50"){
+    tempHist <- controlFlow$ec50Hist
+  }
   p2 <- ggplot()+
-    geom_histogram(data = controlFlow$ecHist,binwidth= widthTemp,position = "identity",
+    geom_histogram(data = tempHist,binwidth= widthTemp,position = "identity",
                    aes(value,y = after_stat(count)),alpha = 0.2)+
     theme_bw()+
-    xlim(0, max(testDF$pta90Steady$Concentration))+
+    xlim(0, max(tempDF$Concentration))+
     # scale_y_discrete(name = fmt_dcimals(2))+
     # scale_y_continuous(labels = fmt)+
     theme(legend.position = "none")+
@@ -76,15 +84,16 @@ ptaVisualise <- function(testDF, controlFlow){
           axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
           strip.text.x = element_text(face = 'bold', size = 10),
     )+
-    xlab("EC90 (mg/L)")
+    xlab(paste0(controlFlow$ecSelect, " (mg/L)"))
   
   return(plot_grid(p1,p2, align = "hv", ncol = 1, rel_heights = c(3/4, 1/4)))
 } 
 
-ptaTable <- function(testDF){
+ptaTable <- function(testDF, controlFlow){
   tempTable <- (testDF$ptaMinMax)
   tempTable$Concentration <- (tempTable$Concentration)
-  colnames(tempTable)[1] <- "EC90 (mg/L)" # Here can be replaced by the target threshold
+  
+  colnames(tempTable)[1] <- paste0(controlFlow$ecSelect, " (mg/L)") # Here can be replaced by the target threshold
   colnames(tempTable)[2] <- "Value (%)"
   colnames(tempTable)[3] <- "Target"
   rownames(tempTable) <- c("Maximum PTA", "Minimum PTA")
@@ -108,9 +117,11 @@ server <- function(input, output, session) {
   controlFlow$cl <- reactiveValues()
   controlFlow$ecRecord <- reactiveValues()
   controlFlow$ecHist <- reactiveValues() # this is parameter containing EC90 values
+  controlFlow$ec50Hist <- reactiveValues()
   controlFlow$virusList <- reactiveValues()
   controlFlow$omega <- c(0.2^2, 0.2^2) #c("est.vd", "est.cl")
   controlFlow$simulate <- reactiveValues()
+  controlFlow$ecSelect <- reactiveValues()
   resultRecord <- reactiveValues()
   resultRecord$result <- reactiveValues()
   message.id <- NULL
@@ -132,7 +143,6 @@ server <- function(input, output, session) {
     updateSelectizeInput(session, inputId = "virusGroupInput", choices = c("No Viral Group"="", sort(virusGroup)))
   })
   
-  
   observeEvent(input$drugNameInput, {
 
     if(input$drugNameInput != input$virusInput){
@@ -147,7 +157,8 @@ server <- function(input, output, session) {
       }
       controlFlow$cl <- NA
       if(nrow(pkParameter)!=0){
-        controlFlow$cl <- pkParameter$clearance[1] *60/1000
+        controlFlow$cl <- pkParameter$clearance[1]
+        controlFlow$omega[2] <- var(log(pkParameter$clearance))
       }
       if(all(is.na(controlFlow$omega))){
         controlFlow$omega <- c(0.2^2, 0.2^2)
@@ -161,9 +172,12 @@ server <- function(input, output, session) {
 
       if(nrow(ecParameter)!=0){
         choiceList <- ecParameter$standard_value[1]
+        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50
+        controlFlow$ec50Hist <- ecParameter
         
-        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90
+        ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90
         controlFlow$ecHist <- ecParameter
+        
         tempRange <- c()
         if(is.na(input$virusInput) || input$virusInput==""){
           tempRange[[1]] <- ecParameter
@@ -317,7 +331,7 @@ server <- function(input, output, session) {
                
              )
       )
-      ,conditionalPanel("input.targetEC == 'EC90'", uiOutput("hillPanel"))
+      ,conditionalPanel("input.targetEC == 'EC90' || input.targetEC == 'EC50'", uiOutput("hillPanel"))
     )
   })
   output$hillPanel <- renderUI({
@@ -354,6 +368,11 @@ server <- function(input, output, session) {
       h5("Welcome to PPP-COMPUTE demo.\n Please leave your comments.")
     )
   })
+  # output$minMaxPTATableTitle1 <- renderUI({
+  #   tagList(
+  #     h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values")
+  #   )
+  # })
   ## End of the conditional Panel
   
   observeEvent(input$submitPara,{
@@ -377,7 +396,7 @@ server <- function(input, output, session) {
       #Stop the confirmation
       return()
     }
-    # print(is.null(input$modelSelection))
+    
     if(input$modelSwitch == TRUE && input$modelSelection == ""){
       showNotification("Error: PK/PD model is missing.", duration = 15, type = "error", session = session)
       
@@ -385,9 +404,17 @@ server <- function(input, output, session) {
       #Stop the confirmation
       return()
     }
+    if(!isTruthy(input$targetEC)){
+      showNotification("Error: PD parameters are missing.", duration = 15, type = "error", session = session)
+      
+      showModal(shiny::modalDialog(title = "Error:",h6("Pharmacodynamical parameters needs to be provided."),easyClose = TRUE, size = "l"))
+      #Stop the confirmation
+      return()
+    }
     
     # set up the output tabSetPanel: displayMain
     # and generate the simulation results
+    controlFlow$ecSelect <- input$targetEC
     if((rv$keep_track) > 1){
       #remove all tabs before
       if(rv$current_tab>1){
@@ -443,7 +470,8 @@ server <- function(input, output, session) {
                                                 # ,plotOutput(paste0("ecHist", tabNo),height="100px")
                                          ),
                                          column(4,
-                                                h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                                # h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
+                                                uiOutput(paste0("minMaxPTATableTitle", tabNo)),
                                                 # Here is the general title for adding the free/total drug title 
                                                 # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
                                                 # h6(paste("PTA based on the free drug plasma concentration")),
@@ -469,7 +497,7 @@ server <- function(input, output, session) {
         output[[paste0("rltSummary", tabNo)]] <- renderbs4ValueBox({
           bs4ValueBox(
             value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
-            subtitle = rltSummaryText(input),
+            subtitle = rltSummaryText(input, tabNo),
             width = 12
             # ,icon = icon("fa fa-hospital-o")
             # ,href = "#"
@@ -477,26 +505,20 @@ server <- function(input, output, session) {
         })
         output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
         output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
-        output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
-          rhandsontable(ptaTable(testDF), width = 500, rowHeaderWidth = 120,readOnly = TRUE, stretchH = "all") %>%
-            hot_cols(c(2:4), valign='htRight') %>%
-            hot_cols(colWidths = c(100, 100, 150))
+        output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({
+          tagList(
+            h6(paste("Table: Minimum/Maximum PTA corresponding to observed",input$targetEC,"values"))
+          )
         })
-        # output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
-        #   rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
-        #     hot_cols(c(2:4), valign='htRight') %>%
-        #     hot_cols(colWidths = c(150, 100, 150))
-        # })
-        # if(nrow(testDF$ptaFull)==1){
-        #   output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
-        #     tagList(
-        #       HTML(paste0("<h6 style='color:red;'> Note: There are no eligible predicted ", input$targetEC,"."))
-        #     )
-        #   })
-        # }
+        output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
+          rhandsontable(ptaTable(testDF, controlFlow), width = 450, rowHeaderWidth = 120,readOnly = TRUE) %>%
+            hot_cols(c(2:4), valign='htRight') %>%
+            hot_cols(colWidths = c(100, 80, 120))
+        })
       })
       resultRecord$result <- tempLocal
     }else{
+      
       if(rv$current_tab>1){
         for (tabNo in 2:rv$current_tab){
           removeTab(inputId = "displayMain",target = paste("Plan", tabNo), session = session)
@@ -505,68 +527,73 @@ server <- function(input, output, session) {
       testDF <- c()
       tempLocal <- c()
       tabNo <- 1
+      # print("before pkpd")
       testDF <- pkpdSimulationDynamic(input,output,controlFlow, tabNo)
+      # print("here")
       tempLocal[[1]] <- testDF
       resultRecord$result <- tempLocal
-      # print(testDF$ptaFull)
       
       output[[paste0("rltSummary", tabNo)]] <- renderbs4ValueBox({
         bs4ValueBox(
           value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
-          subtitle = rltSummaryText(input),
+          subtitle = rltSummaryText(input, tabNo),
           width = 12
           # ,icon = icon("fa fa-hospital-o")
-          # ,href = "#"
         )
       })
-      # output[[paste0("ecHist", tabNo)]] <- renderPlot({ecVisualise(testDF, controlFlow)})
       output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF)})
       output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
-      output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
-        rhandsontable(ptaTable(testDF), width = 500, rowHeaderWidth = 120,readOnly = TRUE, stretchH = "all") %>%
-          hot_cols(c(2:4), valign='htRight') %>%
-          hot_cols(colWidths = c(100, 100, 150))
+      output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({
+        tagList(
+          h6(paste("Table: Minimum/Maximum PTA corresponding to observed",input$targetEC,"values"))
+        )
       })
-      # output[[paste0("ecPTA", tabNo)]] <- renderRHandsontable({
-      #   rhandsontable(testDF$ptaFull, width = 500, rowHeaderWidth = 0,readOnly = TRUE, stretchH = "all") %>%
-      #     hot_cols(c(1:3), valign='htRight') %>%
-      #     hot_cols(colWidths = c(150, 100, 150))
-      # })
-      # if(nrow(testDF$ptaFull)==1){
-      #   output[[paste0("ecPTAWarning", tabNo)]] <- renderUI({
-      #     tagList(
-      #       HTML(paste0("<h6 style='color:red;'> Note: There are no eligible predicted ", input$targetEC,"."))
-      #     )
-      #   })
-      # }
+      output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
+        rhandsontable(ptaTable(testDF, controlFlow), width = 450, rowHeaderWidth = 120,readOnly = TRUE) %>%
+          hot_cols(c(2:4), valign='htRight') %>%
+          hot_cols(colWidths = c(100, 80, 120))
+      })
+      
     }
     
     #plot on the summary page
     output$summaryDisplay <- renderUI({NULL})
     summaryDF <- c()
-    # print(length(resultRecord$result))
     for(i in 1:length(resultRecord$result)){
-      summaryDF$plan <- append(summaryDF$plan, paste("Plan", i))
-      # print(resultRecord$result[[(i)]])
-      summaryDF$min <- append(summaryDF$min, resultRecord$result[[(i)]]$ptaMinMax[2,]$PTA)
-      summaryDF$max <- append(summaryDF$max, resultRecord$result[[(i)]]$ptaMinMax[1,]$PTA)
+      tempDF <- resultRecord$result[[(i)]]$ptaMinMax
+      tempDF$plan <- rep(paste("Plan", i), nrow(resultRecord$result[[(i)]]$ptaMinMax))
+      tempDF$fill <- c("Max PTA", "Min PTA")
+      tempDF <- as_tibble(tempDF)
+      summaryDF <- rbind(summaryDF, tempDF)
     }
     summaryDF <- as_tibble(summaryDF)
-    # print(summaryDF)
+
     output$summaryPlot <- renderPlot({
-      ggplot(summaryDF, aes(x = plan)) +
-        geom_errorbar(aes(ymin = min, ymax = max), 
-                      width = 0.2, position = position_dodge(0.9)) +
+      ggplot(summaryDF, aes(x = plan, y = PTA, fill = fill)) +
+        geom_col(width = 0.8, position = position_dodge(0.9)) +
         labs(x = "Dosing Regimen",
              y = "PTA (%)") +
         ylim(0,100)+
-        theme_minimal() +
+        theme_bw() +
         scale_fill_brewer(palette = "Set2")+
         theme(axis.title.x = element_text(face = 'bold', size = 15),
               axis.title.y = element_text(face = 'bold', size = 15),
               axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
               axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
-              strip.text.x = element_text(face = 'bold', size = 10))
+              strip.text.x = element_text(face = 'bold', size = 10),legend.position="none")
+    })
+    output$summaryPlan <- renderUI({
+      # print(input$displayMain)
+      tempText <- lapply(1:length(resultRecord$result), function(tabNo) {
+        bs4ValueBox(
+          value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
+          subtitle = rltSummaryText(input, tabNo),
+          width = 12
+        )
+      })
+      
+      # Use a tagList to combine all outputs
+      do.call(tagList, tempText)
     })
   })
   
@@ -596,8 +623,8 @@ server <- function(input, output, session) {
         }
         controlFlow$cl <- NA
         if(nrow(pkParameter)!=0){
-          controlFlow$cl <- pkParameter$clearance[1] *60/1000
-          # controlFlow$omega[2] <- var(log(pkParameter$clearance *60/1000 ))
+          controlFlow$cl <- pkParameter$clearance[1]
+          controlFlow$omega[2] <- var(log(pkParameter$clearance))
         }
         if(all(is.na(controlFlow$omega))){
           controlFlow$omega <- c(0.2^2, 0.2^2)
@@ -639,6 +666,22 @@ server <- function(input, output, session) {
         updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
         
       }
+    }else{
+      modName <- paste0("./Model/mod_", input$modelSelection,".R")
+      if(modName!="./Model/mod_.R"){
+        source(modName)
+      }else{
+        return()
+      }
+      
+      if(exists("mod_params") && exists("mod_meta")){
+        # print(mod_meta$drug)
+        #If the user selected the drug and the corresponding Model, then he supposes not to modify the model
+        # updateSelectizeInput(session, inputId = 'drugNameInput', selected = toupper(mod_meta$drug))
+        # updateNumericInput(session, inputId = "FBio",value = as.numeric(mod_params$theta[["tv.ka"]])) # [1] is the oral absorption
+        updateNumericInput(session, inputId = "cl",value = as.numeric(mod_params$theta[["tv.CL"]])) #clearance
+        updateNumericInput(session, inputId = "vdss",value = as.numeric(mod_params$theta[["tv.Vc"]])) #volume of distribution
+      }
     }
   })
   
@@ -646,7 +689,7 @@ server <- function(input, output, session) {
     if(input$modelSwitch==FALSE){
       return()
     }
-    
+
     modName <- paste0("./Model/mod_", input$modelSelection,".R")
     if(modName!="./Model/mod_.R"){
       source(modName)
@@ -663,7 +706,7 @@ server <- function(input, output, session) {
       updateNumericInput(session, inputId = "vdss",value = as.numeric(mod_params$theta[["tv.Vc"]])) #volume of distribution
     }
     # print(input$modelSelection)
-    
+
   })
   
   observeEvent(input$logControl,{
