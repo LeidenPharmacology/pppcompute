@@ -18,7 +18,9 @@ library(purrr)
 library(readr)
 library(rhandsontable)
 library(cowplot)
+library(pracma)
 
+source("viral_dynamics.R")
 source("rxode_module.R")
 
 css <- c(
@@ -35,7 +37,10 @@ css <- c(
   ".main-footer a {
             color: #001158;
           }",
-  ".grayBox {border: 2px solid gray;}"
+  ".grayBox {border: 2px solid gray;}",
+  ".content {
+    overflow-y: auto;
+  }"
 )
 
 js <- c(
@@ -147,38 +152,58 @@ ui <- dashboardPage(
                        choices = c("")),
         
         fluidRow(
-          column(width = 11, #offset = 3,
+          column(width = 6,
                  prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
-          )
+          ),
+          column(6,
+                 conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
+          ) 
+          
         ),
         conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
+        selectInput("administrationRouteSelection", "Route of administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
+        uiOutput("oralPKParameter"),
         fluidRow(
           column(6,
-                 numericInput("FBio", HTML(paste("Bioavailability (%): <br/><br/>")), 100, min = 0, max = 100)
-                 ,numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
+                 numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
                  ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
           ),
           column(6,
-                 numericInput("ka", "Absorption Rate constant (/h):", 0.5, min = 0, max = 1)
-                 # ,tags$style(paste0("#", ("vdss"), "{background-color: ", "#F8D06B", " !important;})"))
-                 ,numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-                 ,conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
+                 numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
+                 
           )
-        )
-        # ,hr()
-        
+        ),
+        hr(),
+        selectizeInput("tissueSelection", "Target Tissue", choices = c("Plasma", "Brain", "Lung", "Liver"), multiple = TRUE, selected = "Plasma")
+        ,br(),
+        br()
       ),
+      # accordionItem(
+      #   title = "Tissue Penetration",
+      #   status = "navy",
+      #   collapsed = TRUE,
+      #   fluidRow(
+      #     column(12,
+      #            selectInput("tissueSelection", "Target Area", choices = c("Brain", "Lung", "Liver"), selected = "Lung")
+      #     )
+      #   ),
+      #   conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
+      #   ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
+      #   ,br()
+      #   ,br()
+      #   ,br()
+      # ),
       accordionItem(
-        title = "Pharmacodynamic Parameters",
+        title = "Pharmacodynamics",
         status = "navy",
         collapsed = TRUE,
         fluidRow(
           column(12,
-                 selectInput("pdSelect", "PD Model", choices = c("Empirical", "Mechanistic"), selected = "Empirical")
+                 selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "Probability of Target Attainment")
           )
         ),
-        conditionalPanel("input.pdSelect == 'Empirical'", uiOutput("pdTargetPanelEmpirical"))
-        ,conditionalPanel("input.pdSelect == 'Mechanistic'", uiOutput("pdTargetPanelMechanistic"))
+        conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
+        ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
         ,br()
         ,br()
         ,br()
@@ -200,7 +225,7 @@ ui <- dashboardPage(
         tabsetPanel(
           id = "dosePanel",
           # type = "pills",
-          tabPanel("Plan 1",
+          tabPanel("Regimen 1",
                    fluidRow(
                      column(6,
                             numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
@@ -233,6 +258,29 @@ ui <- dashboardPage(
     right = "2025",
     fixed = TRUE
   ),
+  controlbar = dashboardControlbar(
+    id = "controlbar",
+    collapsed = TRUE,
+    overlay = TRUE,
+    br(),
+    accordion(
+      id = "sideControl",
+      width = 12,
+      
+      accordionItem(
+        title = "Pharmacokinetic Settings",
+        solidHeader = TRUE,
+        collapsed = FALSE,
+        fluidRow(
+          column(12,
+                 prettySwitch("logControl",label = "PK Plot Log",value = TRUE,status = "primary",fill = TRUE)
+          )
+        )
+      )
+    )
+
+    
+  ),
   body = dashboardBody(
     
     use_theme(create_theme(
@@ -244,7 +292,6 @@ ui <- dashboardPage(
     tabsetPanel(id = "displayMain",
                 tabPanel(title = "Summary",
                          br(),
-                         # uiOutput("summaryDisplay"),
                          fluidRow(
                            box(width = 12,status = "navy", solidHeader = TRUE,collapsible = FALSE,
                                fluidRow(
@@ -253,7 +300,7 @@ ui <- dashboardPage(
                                           plotOutput("summaryPlot", height = "400px")
                                         )),
                                  column(5,
-                                        uiOutput("summaryPlan")
+                                        uiOutput("summaryPanel")
                                  )
                                )
                                
@@ -261,20 +308,13 @@ ui <- dashboardPage(
                          )
                          
                 ),
-                tabPanel(title = "Plan 1",
+                tabPanel(title = "Regimen 1",
                          br(),
                          
                          fluidRow(
                            box(width = 12,collapsible = FALSE,title = "Pharmacokinetics",
                                status = "navy",
                                solidHeader = TRUE,
-                               # br(),
-                               sidebar = boxSidebar(
-                                 id = "pkSidebar",
-                                 width = 25,
-                                 materialSwitch(inputId = "logControl", label = "Log10",inline = TRUE, value = TRUE,
-                                                status = "warning")
-                               ),
                                fluidRow(
                                  column(8,
                                         shinycssloaders::withSpinner(
@@ -283,34 +323,32 @@ ui <- dashboardPage(
                                         )
                                  ),
                                  column(4,
-                                        bs4ValueBoxOutput(paste0("rltSummary1"), width = 12)
+                                        # bs4ValueBox(
+                                          uiOutput("rltTableTitle1"),
+                                          rHandsontableOutput("rltSummary1", height = "100px"),
+                                          uiOutput("pkSummaryTitle1"),
+                                          rHandsontableOutput("pkSummaryTable1")
+                                        # )
+                                        # bs4ValueBoxOutput(paste0("rltSummary1"), width = 12)
+                                        
                                  )
                                )
                                
                            ),
-                           
-                           
-                           box(width = 12,collapsible = FALSE,title = "Probability of Target Attainment",
+                           box(width = 12,collapsible = FALSE,
+                               title = uiOutput("secondTitle1"),
                                status = "olive",
                                solidHeader = TRUE,
-                               sidebar = boxSidebar(
-                                 id = "pdSidebar",
-                                 width = 25
-                               ),
                                fluidRow(
                                  column(8,
-                                        h6("Figure: PTA based on the free drug plasma concentration"),
+                                        uiOutput("PTAPlotTitle1"),
+                                        # h6("Figure: PTA based on the free drug plasma concentration"),
                                         shinycssloaders::withSpinner(
                                           plotOutput("PTASteady1", height="350px")
                                         )
-                                        # ,plotOutput("ecHist1",height="100px")
                                  ),
                                  column(4,
-                                        # h6("Table: Minimum/Maximum PTA corresponding to observed EC90 values"),
                                         uiOutput("minMaxPTATableTitle1"),
-                                        # Here is the general title for adding the free/total drug title 
-                                        # conditionalPanel("input.proteinBinding == NA", uiOutput("ptaPlotNote")),
-                                        # h6(paste("PTA based on the free drug plasma concentration")),
                                         shinycssloaders::withSpinner(
                                           rHandsontableOutput("minMaxPTATable1")
                                         )
