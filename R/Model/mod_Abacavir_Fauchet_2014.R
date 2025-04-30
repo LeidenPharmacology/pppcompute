@@ -1,6 +1,9 @@
 # Meta data
 mod_meta <- list(
   drug = "Abacavir",
+  is.prodrug = F, #if the model is built for prodrug or not 
+  n.cmt = 3, # number of compartments
+  is.covariate = F, # FALSE = no covariate;
   population = "Pregnant women",
   route = "Oral", # IV; Oral; 
   author = "Fauchet", # last name of the first author
@@ -77,7 +80,7 @@ mod <- rxode({
     -Q2/Vc*centr + Q2/Vp2*peri2
   d/dt(peri1) <- -Q1/Vp1*peri1 + Q1/Vc*centr
   d/dt(peri2) <- -Q2/Vp2*peri1 + Q2/Vc*centr
-  
+
   # Define output
   C_centr <- centr/Vc
   Cp_wt_res <- C_centr * (1 + prop.sd) + add.sd 

@@ -8,6 +8,7 @@ library(shinyjs)
 library(RSQLite)
 library(readxl)
 library(shinyhelper)
+library(stringr)
 library(ggplot2)
 library(dplyr)
 library(rxode2)
@@ -174,25 +175,10 @@ ui <- dashboardPage(
           )
         ),
         hr(),
-        selectizeInput("tissueSelection", "Target Tissue", choices = c("Plasma", "Brain", "Lung", "Liver"), multiple = TRUE, selected = "Plasma")
+        selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Brain", "Lung", "Liver"), multiple = TRUE, selected = "Plasma")
         ,br(),
         br()
       ),
-      # accordionItem(
-      #   title = "Tissue Penetration",
-      #   status = "navy",
-      #   collapsed = TRUE,
-      #   fluidRow(
-      #     column(12,
-      #            selectInput("tissueSelection", "Target Area", choices = c("Brain", "Lung", "Liver"), selected = "Lung")
-      #     )
-      #   ),
-      #   conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
-      #   ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
-      #   ,br()
-      #   ,br()
-      #   ,br()
-      # ),
       accordionItem(
         title = "Pharmacodynamics",
         status = "navy",
@@ -227,8 +213,14 @@ ui <- dashboardPage(
           # type = "pills",
           tabPanel("Regimen 1",
                    fluidRow(
+                     column(12,
+                            prettySwitch("doseControl_1",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+                     )
+                   ),
+                   fluidRow(
                      column(6,
-                            numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
+                            # numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
+                            uiOutput("ld_1"),
                             numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1)
                      ),
                      column(6,
@@ -276,6 +268,11 @@ ui <- dashboardPage(
                  prettySwitch("logControl",label = "PK Plot Log",value = TRUE,status = "primary",fill = TRUE)
           )
         )
+        # ,fluidRow(
+        #   column(12,
+        #          prettySwitch("doseControl",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+        #   )
+        # )
       )
     )
 
@@ -327,7 +324,7 @@ ui <- dashboardPage(
                                           uiOutput("rltTableTitle1"),
                                           rHandsontableOutput("rltSummary1", height = "100px"),
                                           uiOutput("pkSummaryTitle1"),
-                                          rHandsontableOutput("pkSummaryTable1")
+                                          rHandsontableOutput("pkSummaryTable1", height = "150px")
                                         # )
                                         # bs4ValueBoxOutput(paste0("rltSummary1"), width = 12)
                                         

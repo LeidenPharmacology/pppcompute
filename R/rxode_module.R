@@ -45,14 +45,15 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
     C_centr <- centr/Vc * fu
     CL <-  tv.CL*exp(eta.CL) ## This is coded as a variable in the model
     ke <- CL/Vc
+    effDrug <- C_centr/(EC50+C_centr)
     
     d/dt(depot) <- -Ka*depot
     d/dt(centr) <- Ka*depot - ke*centr
-    d/dt(eff)   <- Kin - Kout*(1-C_centr/(EC50+C_centr))*eff
+    d/dt(eff)   <- Kin - Kout*(1-effDrug)*eff
     d/dt(auc)   <- C_centr #adding AUC into the rxode
     auc(0) <- 0
     eff(0) <- 0
-    effDrug <- C_centr/(EC50+C_centr)
+    
   })
   
   t05 <- log(2)*vd/cl
@@ -92,8 +93,13 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
 pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   dose <- c()
   tempNo <- currentNo
-  dose$ld <- input$bw*input[[paste0("init1_1_", tempNo)]]#loading dose
-  dose$md <- input$bw*input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
+  if(!input[[paste0("doseControl_", tempNo)]]){
+    dose$ld <- input[[paste0("init1_1_", tempNo)]]#loading dose
+    dose$md <- input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
+  }else{
+    dose$ld <- input$bw*input[[paste0("init1_1_", tempNo)]]#loading dose
+    dose$md <- input$bw*input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
+  }
   
   tempD1 <- input[[paste0("D1_", tempNo)]]
   tempII <- input[[paste0("ii1_", tempNo)]]
@@ -133,7 +139,6 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   
   time_points <- unique(pk_data$time)
   #concentration and effect quantile df
-  # quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   
@@ -150,6 +155,33 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
 
   }
+  
+  quantile_plasma <- cbind(quantile_concentration, Tissue = "Plasma")
+  quantile_concentration <- cbind(quantile_concentration, site = "Total Plasma", EC50 = EC50)
+  quantile_AUC <- cbind(quantile_AUC, site = "Total Plasma", EC50 = EC50)
+  quantile_AUC <- quantile_AUC[is.finite(quantile_AUC$qt_50), ]
+  
+  #calculate the steady concentration time
+  t0.5 <- log(2)*Vd/CL
+  steadyTime <- ceiling(t0.5*5) # steady state: 5 times t-half
+  if(steadyTime>=tempD1*24){
+    steadyTime <- floor(tempD1*24-24)
+  }
+  minCon <- min(quantile_concentration$qt_025)
+  maxCon <- max(quantile_concentration$qt_975)
+  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
+  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
+  
+  # check <- quantile_concentration[quantile_concentration$Time %in% c(steadyTime:(steadyTime+23)),]
+  AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+23))]
+  AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+tempII-1))]
+  
+  #calculating the AUC and Cmax Cmin etc.
+  tempCMax <- c()
+  tempCMin <- c()
+  tempAUC24 <- c()
+  tempAUCtau <- c()
+  tempSite <- c()
   if(length(tissueList)>0){
     tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable$chembl_id,]
     quantile_tissue <- data.frame(Time = rep(time_points, length(tissueList)), qt_025=NA, qt_50=NA, qt_975=NA, Tissue = NA)
@@ -170,42 +202,34 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
         quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 5] <- tissueList #set the different tissue names
       }
     }
+    
+    tempDF <- quantile_tissue %>% group_by(Tissue) %>% group_split
+    for(i in 1:length(tempDF)){
+      tempTissue <- tempDF[[i]]
+      
+      tempCMax <- append(tempCMax, max(tempTissue$qt_50[tempTissue$Time %in% c(steadyTime:nrow(tempTissue))])) 
+      tempCMin <- append(tempCMin, min(tempTissue$qt_50[tempTissue$Time %in% c(steadyTime:nrow(tempTissue))]))
+      
+      partAUC24 <- AUC_24*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
+      partAUCtau <- AUC_tau*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
+      tempAUC24 <- append(tempAUC24, (partAUC24[length(partAUC24)] - partAUC24[1]))
+      tempAUCtau <- append(tempAUCtau, (partAUCtau[length(partAUCtau)] - partAUCtau[1]))
+      
+      tempSite <- append(tempSite, unique(tempTissue$Tissue))
+    }
   }
-  
-  quantile_plasma <- cbind(quantile_concentration, Tissue = "Plasma")
-  quantile_concentration <- cbind(quantile_concentration, site = "Total Plasma", EC50 = EC50)
-  quantile_AUC <- cbind(quantile_AUC, site = "Total Plasma", EC50 = EC50)
-  quantile_AUC <- quantile_AUC[is.finite(quantile_AUC$qt_50), ]
-  
-  #calculate the steady concentration time
-  t0.5 <- log(2)*Vd/CL
-  steadyTime <- ceiling(t0.5*5) # steady state: 5 times t-half
-  if(steadyTime>=tempD1*24){
-    steadyTime <- floor(tempD1*24-24)
-  }
-  minCon <- min(quantile_concentration$qt_025)
-  maxCon <- max(quantile_concentration$qt_975)
-  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
-  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
-  
-  check <- quantile_concentration[quantile_concentration$Time %in% c(steadyTime:(steadyTime+23)),]
-  print(trapz(check$Time, check$qt_50))
-  AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+23))]
-  AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+tempII-1))]
   tempPK <- c()
-  tempPK[["Cmin (mg/L)"]] <- cmin
-  tempPK[["Cmax (mg/L)"]] <- cmax
-  tempPK[["AUCss,0-24 (mg*h/L)"]] <- AUC_24[length(AUC_24)] - AUC_24[1] #dose*f/cl
-  tempPK[["AUCss,tau (mg*h/L)"]] <- AUC_tau[length(AUC_tau)] - AUC_tau[1]
-  print(tempPK[["AUCss,0-24 (mg*h/L)"]])
-  print(calAUC(check$qt_50, interval = 0.5))
+  tempPK[["Site"]] <- append("Plasma", tempSite)
+  tempPK[["Cmin (mg/L)"]] <- append(cmin, tempCMin)
+  tempPK[["Cmax (mg/L)"]] <- append(cmax, tempCMax)
+  tempPK[["AUCss,24 (mg*h/L)"]] <- append((AUC_24[length(AUC_24)] - AUC_24[1]), tempAUC24) #dose*f/cl
+  tempPK[["AUCss,tau (mg*h/L)"]] <- append((AUC_tau[length(AUC_tau)] - AUC_tau[1]), tempAUCtau)
   
   results <- c()
   results$pk_data <- as_tibble(pk_data)
   results$concentration_qt <- quantile_concentration
   results$tissue_qt <- NULL
   if(length(tissueList)>0){
-    print(head(quantile_tissue))
     results$tissue_qt <- rbind(quantile_plasma, quantile_tissue)
   }
   results$c_table <- as_tibble(tempPK)
@@ -219,12 +243,51 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   }else{
     thValue <- parse_number(input$targetThreshold)
   }
+  
   results$pta50Steady <- summarisePTA(results$pk_data, results$ec50, ptaTh = c(thValue),
                                       tau = steadyTime, steadyStay = TRUE, ecName = 'EC50')
   results$pta90Steady <- summarisePTA(results$pk_data, results$ec90, ptaTh = c(thValue),
                                       tau = steadyTime, steadyStay = TRUE)
   results$ptaMinMax <- summarisePTA(results$pk_data, c(ecMin, ecMax), ptaTh = c(thValue),
                                     tau = steadyTime, steadyStay = TRUE, exactEC = TRUE, ecName = input$targetEC)
+  
+  tempPta50 <- c()
+  tempPta90 <- c()
+  tempPtaMinMax <- c()
+  if(length(tissueList)>0){
+    tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable$chembl_id,]
+    tissueParameter <- tissueParameter[tissueParameter$Tissue %in% tissueList,]
+    if(nrow(tissueParameter) !=0){
+      tempPKSim <- as_tibble(pk_data)
+      for(i in 1:nrow(tissueParameter)){
+        tempPKSim$C_centr <- tempPKSim$C_centr * tissueParameter[i,]$Partition.coefficient
+        
+        tempPta50[[i]] <- summarisePTA(tempPKSim, results$ec50, ptaTh = c(thValue),
+                                       tau = steadyTime, steadyStay = TRUE, ecName = 'EC50')
+        tempPta50[[i]]$Tissue <- unique(tissueParameter[i,]$Tissue)
+        
+        tempPta90[[i]] <- summarisePTA(tempPKSim, results$ec90, ptaTh = c(thValue),
+                                       tau = steadyTime, steadyStay = TRUE)
+        tempPta90[[i]]$Tissue <- unique(tissueParameter[i,]$Tissue)
+        
+        tempPtaMinMax[[i]] <- summarisePTA(tempPKSim, c(ecMin, ecMax), ptaTh = c(thValue),
+                                           tau = steadyTime, steadyStay = TRUE, exactEC = TRUE, ecName = input$targetEC)
+        tempPtaMinMax[[i]]$Tissue <- unique(tissueParameter[i,]$Tissue)
+      }
+      
+      tempPta50 <- do.call(rbind, tempPta50)
+      tempPta90 <- do.call(rbind, tempPta90)
+      tempPtaMinMax <- do.call(rbind, tempPtaMinMax)
+      
+      results$pta50Steady$Tissue <- "Plasma" 
+      results$pta50Steady <- rbind(results$pta50Steady, tempPta50)
+      results$pta90Steady$Tissue <- "Plasma" 
+      results$pta90Steady <- rbind(results$pta90Steady, tempPta90)
+      results$ptaMinMax$Tissue <- "Plasma" 
+      results$ptaMinMax <- rbind(results$ptaMinMax, tempPtaMinMax)
+    }
+  }
+
   return(results)
 }
 

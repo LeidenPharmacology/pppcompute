@@ -78,23 +78,19 @@ pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC90'){
   }
   return(pk)
 }
-pkCharacterTable <- function(testDF, tabNo){
-  tempPK <- c()
-  
-  # tempPK[["Tmax (h)"]]
-  # print(testDF$cmin)
-  tempPK[["Cmin (mg/L)"]] <- testDF$cmin
-  tempPK[["Cmax (mg/L)"]] <- testDF$cmax
-  # testDF$auc_qt <- testDF$auc_qt[!is.finite((testDF$auc_qt)),]
-  tempPK[["AUC (mg*h/L)"]] <- max(testDF$auc_qt$qt_50[!is.finite(testDF$auc_qt$qt_50)]) #dose*f/cl
-  
-  return(as_tibble(tempPK))
-}
+
 dosingRegimenTable <- function(input, tabNo){
+  
   tempRegimen <- c()
   tempRegimen[['Regimen']] <- tabNo
-  tempRegimen[['Loading Dose (mg)']] <- input[[paste0("init1_1_", tabNo)]]*input$bw
-  tempRegimen[['Maintenance Dose (mg)']] <- input[[paste0("amt1_1_", tabNo)]]*input$bw
+  if(!input[[paste0("doseControl_", tabNo)]]){
+    tempRegimen[['Loading Dose (mg)']] <- input[[paste0("init1_1_", tabNo)]]
+    tempRegimen[['Maintenance Dose (mg)']] <- input[[paste0("amt1_1_", tabNo)]]
+  }else{
+    tempRegimen[['Loading Dose (mg)']] <- input[[paste0("init1_1_", tabNo)]]*input$bw
+    tempRegimen[['Maintenance Dose (mg)']] <- input[[paste0("amt1_1_", tabNo)]]*input$bw
+  }
+
   tempRegimen[['Dosing Interval (h)']] <- input[[paste0("ii1_", tabNo)]]
   tempRegimen[['Number of Doses']] <- as.integer(floor((input[[paste0("D1_", tabNo)]]*24)%/%input[[paste0("ii1_", tabNo)]]))
   return(as_tibble(tempRegimen))
@@ -106,25 +102,46 @@ ptaVisualise <- function(testDF, controlFlow){
   if(controlFlow$ecSelect == "EC50"){
     tempDF <- testDF$pta50Steady
   }
-  p1 <- ggplot(data=tempDF,aes(x=Concentration))+
-    geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, linewidth=1)+
-    geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
-    xlab("")+
-    ylab("PTA (%)")+
-    ylim(0,100)+
-    theme_bw()+
-    theme(
-      legend.position = "None"
-    )+
-    theme(legend.text=element_text(size=11))+
-    guides(color = guide_legend(title = "Efficacy threshold"))+
-    xlim(0, max(tempDF$Concentration))+
-    theme(axis.title.x=element_blank(),
-          axis.text.x=element_blank(),
-          axis.ticks.x=element_blank(),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.y = element_text(face = 'bold', size = 10, color = 'black')
-          )
+  p1 <- ggplot(data=tempDF,aes(x=Concentration))
+  if(length(unique(tempDF$Tissue))<=1){
+    p1 <- p1+geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, linewidth=1)+
+      geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
+      xlab("")+
+      ylab("PTA (%)")+
+      ylim(0,100)+
+      theme_bw()+
+      theme(
+        legend.position = "None"
+      )+
+      theme(legend.text=element_text(size=11))+
+      guides(color = guide_legend(title = "Efficacy threshold"))+
+      xlim(0, max(tempDF$Concentration))+
+      theme(axis.title.x=element_blank(),
+            axis.text.x=element_blank(),
+            axis.ticks.x=element_blank(),
+            axis.title.y = element_text(face = 'bold', size = 15),
+            axis.text.y = element_text(face = 'bold', size = 10, color = 'black')
+      )
+  }else{
+    p1 <- p1+geom_line(aes(y=PTA, group = Tissue, color = Tissue), linetype=1, linewidth=1)+
+      geom_point(aes(y=PTA,group = Tissue, color = Tissue), size=2)+
+      xlab("")+
+      ylab("PTA (%)")+
+      ylim(0,100)+
+      theme_bw()+
+      theme(
+        legend.position = "None"
+      )+
+      theme(legend.text=element_text(size=11))+
+      guides(color = guide_legend(title = "Efficacy threshold"))+
+      xlim(0, max(tempDF$Concentration))+
+      theme(axis.title.x=element_blank(),
+            axis.text.x=element_blank(),
+            axis.ticks.x=element_blank(),
+            axis.title.y = element_text(face = 'bold', size = 15),
+            axis.text.y = element_text(face = 'bold', size = 10, color = 'black')
+      )
+  }
   
   widthTemp <- max(tempDF$Concentration)/20
   tempHist <- controlFlow$ecHist
@@ -150,18 +167,21 @@ ptaVisualise <- function(testDF, controlFlow){
 
 ptaTable <- function(testDF, controlFlow){
   tempTable <- (testDF$ptaMinMax)
-  tempTable$Concentration <- (tempTable$Concentration)
   
-  colnames(tempTable)[1] <- paste0(controlFlow$ecSelect, " (mg/L)") # Here can be replaced by the target threshold
-  colnames(tempTable)[2] <- "Value (%)"
-  colnames(tempTable)[3] <- "Target"
-  rownames(tempTable) <- c("Maximum PTA", "Minimum PTA")
+  rltTab <- c()
+  if("Tissue" %in% colnames(tempTable)){
+    rltTab$Site <- unique(tempTable$Tissue)
+  }else{
+    rltTab$Site <- "Plasma"
+  }
   
-  # rltTab <- rhandsontable(tempTable, rowHeaders = NULL, width = 550, height = 300) %>%
-  #   hot_col("EC90 (mg/L)", format = "0.0000") %>%
-  #   hot_col("Value (%)", format = "0.0000") %>%
-  #   hot_col("Threshold (%)", )
-  rltTab <- tempTable
+  rltTab[[paste0("Min",controlFlow$ecSelect, " (mg/L)")]] <- tempTable$Concentration[seq(1,nrow(tempTable),2)]
+  rltTab[[paste0("MaxPTA (%)")]] <- tempTable$PTA[seq(1,nrow(tempTable),2)]
+  rltTab[[paste0("Max",controlFlow$ecSelect, " (mg/L)")]] <- tempTable$Concentration[seq(2,nrow(tempTable),2)]
+  rltTab[[paste0("MinPTA (%)")]] <- tempTable$PTA[seq(2,nrow(tempTable),2)]
+  rltTab$Target <- unique(tempTable$Threshold)
+  
+  rltTab <- as_tibble(rltTab)
   return(rltTab)
 }
 
@@ -173,6 +193,7 @@ server <- function(input, output, session) {
   controlFlow$drugTable <- reactiveValues()
   controlFlow$pkOtherTable <- reactiveValues()# this is new for getting pk value
   controlFlow$pkTissueTable <- reactiveValues()#this is new for getting tissue partition
+  controlFlow$popModel <- reactiveValues()#this is new for getting model library records
   controlFlow$icTable <- reactiveValues()# this is new for getting ic50/ec50 values
   controlFlow$displayTable <- reactiveValues()
   controlFlow$vdss <- reactiveValues()
@@ -186,6 +207,9 @@ server <- function(input, output, session) {
   controlFlow$omega <- c(0.2^2, 0.2^2) #c("est.vd", "est.cl")
   controlFlow$simulate <- reactiveValues()
   controlFlow$ecSelect <- reactiveValues()
+  controlFlow$dosingRegimen <- reactiveValues()
+  controlFlow$currentDR <- reactiveValues()
+  controlFlow$refDR <- reactiveValues()
   resultRecord <- reactiveValues()
   resultRecord$result <- reactiveValues()
   message.id <- NULL
@@ -205,6 +229,12 @@ server <- function(input, output, session) {
     updateSelectizeInput(session, inputId = "virusInput", choices = sort(virusName))
     updateSelectizeInput(session, inputId = "virusFamilyInput", choices = c("Select Viral Family"="", sort(virusFamily)))
     updateSelectizeInput(session, inputId = "virusGroupInput", choices = c("Select Viral Group"="", sort(virusGroup)))
+    
+    #initialise the dosing regimen
+    tempDF <- data.frame(initial_dose = 5, maintain_dose = 5, dosing_interval = 24, duration = 6)
+    controlFlow$currentDR <- tempDF
+    controlFlow$refDR <- tempDF
+    
   })
   
   observeEvent(input$drugNameInput, {
@@ -248,6 +278,8 @@ server <- function(input, output, session) {
       if(nrow(ecParameter)!=0){
         choiceList <- median(ecParameter$standard_value)
         ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50
+        # as.numeric(ecParameter$standard_value (nM))*1e-9 (Mol)
+        # drugTable$full_MW[1] (g/Mol) *1e3 (mg/Mol)
         controlFlow$ec50Hist <- ecParameter
         
         ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90
@@ -278,6 +310,45 @@ server <- function(input, output, session) {
         controlFlow$ecRecord <- dataRanges
       }
       updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
+      
+      #Add the drug dosing regimen from the dataset 04-10-2025
+      #The initial dosing regimen will be updated before selecting a drug
+      controlFlow$currentDR <- controlFlow$refDR
+      if(nrow(controlFlow$dosingRegimen)>0){
+        tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$drug_name == input$drugNameInput,]
+        
+        if(isTruthy(tempDR)){
+          if(nrow(tempDR)<=0){
+            #update all back to initial currentDR
+            for (tabNo in 1:(rv$keep_track)){
+              #update the dosing regimen
+              updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR$initial_dose)
+              updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR$duration)
+              updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR$maintain_dose)
+              updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
+            }
+            
+            return()
+          }
+          #update the dosing regimen from the dataset
+          # controlFlow$currentDR <- data.frame(initial_dose = median(tempDR$initial_dose %>% as.numeric), 
+          #                                     maintain_dose = median(tempDR$maintain_dose %>% as.numeric), 
+          #                                     dosing_interval = 24, 
+          #                                     duration = str_split_fixed(tempDR$duration, "[\\.,\\|]", 2)[,1] %>% na.omit %>% as.numeric %>% median)
+          controlFlow$currentDR <- data.frame(initial_dose = tempDR$initial_dose[1] %>% as.numeric, 
+                                              maintain_dose = floor(tempDR$maintain_dose[1] %>% as.numeric), 
+                                              dosing_interval = 24, 
+                                              duration = floor(str_split_fixed(tempDR$duration, "[\\.,\\|]", 2)[1,1] %>% as.numeric))
+        }
+        #update the new dosing regimen
+        for (tabNo in 1:(rv$keep_track)){
+          #update the dosing regimen
+          updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR$initial_dose)
+          updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR$duration)
+          updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR$maintain_dose)
+          updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
+        }
+      }
       
     }
     
@@ -317,19 +388,21 @@ server <- function(input, output, session) {
     controlFlow$displayTable <- controlFlow$displayTable[,-c(3:5)]
     updateSelectizeInput(inputId = 'drugNameInput', session = session,choices = sort(unique(controlFlow$displayTable$Name)))
     
-    output$drugCandidateTable <- renderDT({
-      
-      return(controlFlow$displayTable)
-    },options = list(
-      autoWidth = TRUE,
-      columnDefs = list(list(width = '200px', targets = "_all"))
-    ))
+    # output$drugCandidateTable <- renderDT({
+    #   
+    #   return(controlFlow$displayTable)
+    # },options = list(
+    #   autoWidth = TRUE,
+    #   columnDefs = list(list(width = '200px', targets = "_all"))
+    # ))
     #after getting the drug list
     controlFlow$pkTable <- dbReadTable(pppDB, "Drug_PK_Property")
     controlFlow$pkTable <- controlFlow$pkTable[controlFlow$pkTable$chembl_id %in% controlFlow$displayTable$chembl_id,]
     controlFlow$pkOtherTable <- dbReadTable(pppDB, "Drug_PK_Other")
     controlFlow$pkTissueTable <- dbReadTable(pppDB, "Drug_Tissue_Partition")
     controlFlow$icTable <- dbReadTable(pppDB, "Bioassay_Virus_Drug")
+    controlFlow$popModel <- dbReadTable(pppDB, "Drug_Model_Library")
+    controlFlow$dosingRegimen <- dbReadTable(pppDB, "Dosing_Regimen")
     #filter drugs
     controlFlow$icTable <- controlFlow$icTable[controlFlow$icTable$chembl_id %in% controlFlow$displayTable$chembl_id,]
     #filter virus or virus family
@@ -337,6 +410,10 @@ server <- function(input, output, session) {
     controlFlow$icTable <- controlFlow$icTable[,-c(3:7,11:25)]
     controlFlow$icTable <- unique(controlFlow$icTable)
 
+    controlFlow$dosingRegimen <- controlFlow$dosingRegimen[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$dosingRegimen$virus)),]
+    if(nrow(controlFlow$dosingRegimen) <= 0){
+      controlFlow$currentDR <- controlFlow$refDR
+    }
   })
   
   observeEvent(input$addDosingRegimen, {
@@ -350,13 +427,19 @@ server <- function(input, output, session) {
     insertTab(inputId = "dosePanel", 
               tab = tabPanel(paste("Regimen", tabNo),
                              fluidRow(
+                               column(12,
+                                      prettySwitch(paste0("doseControl_", tabNo),label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+                               )
+                             ),
+                             fluidRow(
                                column(6,
-                                      numericInput((paste0("init1_1_", tabNo)), "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
-                                      numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = 6,step = 1)
+                                      uiOutput((paste0("ld_", tabNo))),
+                                      # numericInput((paste0("init1_1_", tabNo)), "Loading Dose (mg/kg):", value = controlFlow$currentDR$initial_dose, min = 0, max = 30, step = 1),
+                                      numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = controlFlow$currentDR$duration,step = 1)
                                )
                                ,column(6,
-                                      numericInput((paste0("amt1_1_", tabNo)),"Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-                                      numericInput((paste0("ii1_", tabNo)),"Dosing Interval (h):",min = 1, max = 24,value=24, step=1)
+                                      numericInput((paste0("amt1_1_", tabNo)),"Maintenance Dose (mg/kg):", min = 0, max = 30, value = controlFlow$currentDR$maintain_dose, step = 1),
+                                      numericInput((paste0("ii1_", tabNo)),"Dosing Interval (h):",min = 1, max = 24,value=controlFlow$currentDR$dosing_interval, step=1)
                                )
                              )
               ),
@@ -411,16 +494,19 @@ server <- function(input, output, session) {
     )
   })
   output$modelSelectPanel <- renderUI({
+    presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input$drugNameInput, ]
+    if(nrow(presentList)==0){
+      return(NULL)
+    }
+    
     tagList(
       fluidRow(
         column(12,
-               selectizeInput(inputId = session$ns('modelSelection'),
+               selectizeInput(inputId = 'modelSelection',
                               width = "100%",
                               multiple = FALSE,
                               label = 'Model Library',
-                              choices = c("Select" = "",
-                                          'Abacavir-Fauchet 2014-Pregnant Women' = "Abacavir_Fauchet_2014",
-                                          'Tenofovir-Kawuma 2023-HIV patient' = "Tenofovir_Kawuma_2023")
+                              choices = c("Select" = "", presentList$file_name)
                )
         )
       )
@@ -433,6 +519,11 @@ server <- function(input, output, session) {
     )
   })
   output$pkModelDetail <- renderUI({
+    presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input$drugNameInput, ]
+    if(nrow(presentList)==0){
+      return(NULL)
+    }
+    
     tagList(
       fluidRow(
         column(width = 12, 
@@ -530,7 +621,7 @@ server <- function(input, output, session) {
                                          column(8,
                                                 shinycssloaders::withSpinner(
                                                   
-                                                  plotOutput(paste0("PK", tabNo),height="280px")
+                                                  plotOutput(paste0("PK", tabNo),height="300px")
                                                 )
                                          ),
                                          column(4,
@@ -538,7 +629,7 @@ server <- function(input, output, session) {
                                                   uiOutput(paste0("rltTableTitle", tabNo)),
                                                   rHandsontableOutput(paste0("rltSummary", tabNo), height = "100px"),
                                                   uiOutput(paste0("pkSummaryTitle", tabNo)),
-                                                  rHandsontableOutput(paste0("pkSummaryTable", tabNo))
+                                                  rHandsontableOutput(paste0("pkSummaryTable", tabNo), height = "150px")
                                                 # )
                                                 
                                          )
@@ -588,7 +679,7 @@ server <- function(input, output, session) {
         output[[paste0("pkSummaryTitle", tabNo)]] <- renderUI({tagList(h6(paste("Table: Pharmacokinetic simulation summary")))})
         output[[paste0("pkSummaryTable", tabNo)]] <- renderRHandsontable({
           rhandsontable(testDF$c_table, width = 500, readOnly = TRUE, rowHeaders = NULL) %>%
-            hot_cols(colWidths = c(100, 100, 100, 100, 100))
+            hot_cols(colWidths = c(80, 100, 100, 100, 100))
         })
         output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, input$targetEC)})
         if(input$pdSelect == "PTA"){
@@ -601,9 +692,10 @@ server <- function(input, output, session) {
             )
           })
           output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
-            rhandsontable(ptaTable(testDF, controlFlow), width = 450, rowHeaderWidth = 120,readOnly = TRUE) %>%
-              hot_cols(c(2:4), valign='htRight') %>%
-              hot_cols(colWidths = c(100, 80, 120))
+            rhandsontable(ptaTable(testDF, controlFlow), width = 600, rowHeaders = NULL, readOnly = TRUE) %>%
+              # hot_cols(c(1), halign='htLeft') %>%
+              # hot_cols(c(2:6), halign='htRight') %>%
+              hot_cols(colWidths = c(80,80,80,80,80, 120))
           })
         }
         if(input$pdSelect == "Mechanistic model"){
@@ -649,7 +741,7 @@ server <- function(input, output, session) {
       output[[paste0("pkSummaryTitle", tabNo)]] <- renderUI({tagList(h6(paste("Table: Pharmacokinetic simulation summary")))})
       output[[paste0("pkSummaryTable", tabNo)]] <- renderRHandsontable({
         rhandsontable(testDF$c_table, width = 500, readOnly = TRUE, rowHeaders = NULL) %>%
-          hot_cols(colWidths = c(100, 100, 100, 100, 100))
+          hot_cols(colWidths = c(80, 100, 100, 100, 100))
       })
       output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, input$targetEC)})
       if(input$pdSelect == "PTA"){
@@ -658,9 +750,11 @@ server <- function(input, output, session) {
         output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
         output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({tagList(h6(paste("Table: Minimum/Maximum PTA corresponding to observed",input$targetEC,"values")))})
         output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
-          rhandsontable(ptaTable(testDF, controlFlow), width = 450, rowHeaderWidth = 120,readOnly = TRUE) %>%
-            hot_cols(c(2:4), valign='htRight') %>%
-            hot_cols(colWidths = c(100, 80, 120))
+          disDF <- ptaTable(testDF, controlFlow)
+          rhandsontable(disDF, width = 600, rowHeaders = NULL, readOnly = TRUE) %>%
+            # hot_col("Site", halign='htLeft') %>%
+            # hot_cols(c(2:6), valign='htRight') %>%
+            hot_cols(colWidths = c(80,80,80,80,80, 120))
         })
       }
       if(input$pdSelect == "Mechanistic model"){
@@ -765,8 +859,8 @@ server <- function(input, output, session) {
         )
       })
       output$summaryPK <- renderRHandsontable({
-        rhandsontable(summaryPKDF, width = 520, readOnly = TRUE, rowHeaders = NULL) %>%
-          hot_cols(colWidths = c(80, 100, 100, 100, 100))
+        rhandsontable(summaryPKDF, width = 600, readOnly = TRUE, rowHeaders = NULL) %>%
+          hot_cols(colWidths = c(80,80, 100, 100, 100, 100))
       })
     }
     if(input$pdSelect == "Mechanistic model"){
@@ -780,6 +874,32 @@ server <- function(input, output, session) {
           hot_cols(colWidths = c(80, 100, 100, 100, 100))
       })
     }
+  })
+  
+  observeEvent(eventExpr = {
+    buttons <- paste0("doseControl_",1:rv$keep_track)
+    list_of_buttons = NULL
+    for(var in buttons) {
+      list_of_buttons <- append(list_of_buttons, input[[var]])
+    }
+    list_of_buttons
+  }, {
+    selectTab <- as.numeric(readr::parse_number(input$dosePanel))
+    if(!input[[paste0("doseControl_", selectTab)]]){
+      # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
+      output[[paste0("ld_", selectTab)]] <- renderUI({
+        numericInput((paste0("init1_1_", selectTab)), HTML("Loading Dose (mg): <br/><br/>"), value = controlFlow$currentDR$initial_dose*input$bw, min = 0, max = 30, step = 1)
+      })
+      numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1)
+      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg):", value = 5*input$bw)
+    }else{
+      output[[paste0("ld_", selectTab)]] <- renderUI({
+        numericInput((paste0("init1_1_", selectTab)), "Loading Dose (mg/kg):", value = controlFlow$currentDR$initial_dose, min = 0, max = 30, step = 1)
+      })
+      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg/kg):", value = 5)
+    }
+    
+    
   })
   
   observeEvent(input$modelSwitch, {
@@ -881,7 +1001,7 @@ server <- function(input, output, session) {
     }else{
       return()
     }
-
+    
     if(exists("mod_params") && exists("mod_meta")){
       # print(mod_meta$drug)
       #If the user selected the drug and the corresponding Model, then he supposes not to modify the model

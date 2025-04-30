@@ -6,9 +6,9 @@ simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaList, T0, V
   day_init<-DAY_init
   
   odePKPD <- "
-      v = tv.Vc*exp(eta.Vc)
-      cl =  tv.CL*exp(eta.CL)
-      C_centr  = centr/v * fu;
+      # v = tv.Vc*exp(eta.Vc)
+      # cl =  tv.CL*exp(eta.CL)
+      # C_centr  = centr/v * fu;
       E   = (emax*C_centr^gamma)/(ec50^gamma+C_centr^gamma);
       d/dt(centr) = -(cl/v)*centr;
       d/dt(T)       = -beta*V*T;
