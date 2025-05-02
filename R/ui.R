@@ -268,11 +268,6 @@ ui <- dashboardPage(
                  prettySwitch("logControl",label = "PK Plot Log",value = TRUE,status = "primary",fill = TRUE)
           )
         )
-        # ,fluidRow(
-        #   column(12,
-        #          prettySwitch("doseControl",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
-        #   )
-        # )
       )
     )
 
@@ -316,7 +311,7 @@ ui <- dashboardPage(
                                  column(8,
                                         shinycssloaders::withSpinner(
                                           
-                                          plotOutput(paste0("PK1"),height="280px")
+                                          plotOutput(paste0("PK1"),height="350px")
                                         )
                                  ),
                                  column(4,
@@ -341,7 +336,7 @@ ui <- dashboardPage(
                                         uiOutput("PTAPlotTitle1"),
                                         # h6("Figure: PTA based on the free drug plasma concentration"),
                                         shinycssloaders::withSpinner(
-                                          plotOutput("PTASteady1", height="350px")
+                                          plotOutput("PTASteady1", height="450px")
                                         )
                                  ),
                                  column(4,

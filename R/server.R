@@ -55,6 +55,7 @@ pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC90'){
       xlab("Time (day)")+
       theme_bw()+
       theme(legend.position="bottom")+
+      theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -10))+
       theme(axis.title.x = element_text(face = 'bold', size = 15),
             axis.title.y = element_text(face = 'bold', size = 15),
             axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
@@ -113,7 +114,7 @@ ptaVisualise <- function(testDF, controlFlow){
       theme(
         legend.position = "None"
       )+
-      theme(legend.text=element_text(size=11))+
+      theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -50))+
       guides(color = guide_legend(title = "Efficacy threshold"))+
       xlim(0, max(tempDF$Concentration))+
       theme(axis.title.x=element_blank(),
@@ -129,10 +130,11 @@ ptaVisualise <- function(testDF, controlFlow){
       ylab("PTA (%)")+
       ylim(0,100)+
       theme_bw()+
-      theme(
-        legend.position = "None"
-      )+
-      theme(legend.text=element_text(size=11))+
+      # theme(
+      #   legend.position = "None"
+      # )+
+      theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -50))+
+      theme(legend.position="bottom")+
       guides(color = guide_legend(title = "Efficacy threshold"))+
       xlim(0, max(tempDF$Concentration))+
       theme(axis.title.x=element_blank(),
@@ -148,6 +150,8 @@ ptaVisualise <- function(testDF, controlFlow){
   if(controlFlow$ecSelect == "EC50"){
     tempHist <- controlFlow$ec50Hist
   }
+  # tempDF$Concentration limits the performance
+  tempHist <- tempHist[tempHist$value <= max(tempDF$Concentration), ]
   p2 <- ggplot()+
     geom_histogram(data = tempHist,binwidth= widthTemp,position = "identity",
                    aes(value,y = after_stat(count)),alpha = 0.2)+
@@ -161,6 +165,9 @@ ptaVisualise <- function(testDF, controlFlow){
           strip.text.x = element_text(face = 'bold', size = 10),
     )+
     xlab(paste0(controlFlow$ecSelect, " (mg/L)"))
+  max_bin <- max(ggplot_build(p2)$data[[1]]$count)
+  print(max_bin)
+  p2 <- p2 + ylim(0, max_bin+5)
   
   return(plot_grid(p1,p2, align = "hv", ncol = 1, rel_heights = c(3/4, 1/4)))
 }
@@ -278,8 +285,13 @@ server <- function(input, output, session) {
       if(nrow(ecParameter)!=0){
         choiceList <- median(ecParameter$standard_value)
         ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50
-        # as.numeric(ecParameter$standard_value (nM))*1e-9 (Mol)
-        # drugTable$full_MW[1] (g/Mol) *1e3 (mg/Mol)
+        #sanity check
+        for(i in 1:nrow(ecParameter)){
+          if(grepl("ug", ecParameter[i,]$standard_units)){
+            ecParameter[i,]$value <- ecParameter[i,]$standard_value
+          }
+        }
+        
         controlFlow$ec50Hist <- ecParameter
         
         ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90
@@ -331,10 +343,6 @@ server <- function(input, output, session) {
             return()
           }
           #update the dosing regimen from the dataset
-          # controlFlow$currentDR <- data.frame(initial_dose = median(tempDR$initial_dose %>% as.numeric), 
-          #                                     maintain_dose = median(tempDR$maintain_dose %>% as.numeric), 
-          #                                     dosing_interval = 24, 
-          #                                     duration = str_split_fixed(tempDR$duration, "[\\.,\\|]", 2)[,1] %>% na.omit %>% as.numeric %>% median)
           controlFlow$currentDR <- data.frame(initial_dose = tempDR$initial_dose[1] %>% as.numeric, 
                                               maintain_dose = floor(tempDR$maintain_dose[1] %>% as.numeric), 
                                               dosing_interval = 24, 
@@ -621,7 +629,7 @@ server <- function(input, output, session) {
                                          column(8,
                                                 shinycssloaders::withSpinner(
                                                   
-                                                  plotOutput(paste0("PK", tabNo),height="300px")
+                                                  plotOutput(paste0("PK", tabNo),height="350px")
                                                 )
                                          ),
                                          column(4,
@@ -642,7 +650,7 @@ server <- function(input, output, session) {
                                          column(8,
                                                 uiOutput(paste0("PTAPlotTitle", tabNo)),
                                                 shinycssloaders::withSpinner(
-                                                  plotOutput(paste0("PTASteady", tabNo),height="350px")
+                                                  plotOutput(paste0("PTASteady", tabNo),height="450px")
                                                 )
                                          ),
                                          column(4,
@@ -814,27 +822,7 @@ server <- function(input, output, session) {
                 strip.text.x = element_text(face = 'bold', size = 10),legend.position="bottom")
       })
     }
-    # if(input$pdSelect == "Mechanistic model"){
-    #   output$summaryPlot <- renderPlot({
-    #     ggplot(data=summaryDF,aes(x=Time))+
-    #       geom_line(aes(y=qt_50), color = "#11772D",linetype=1, linewidth=1)+
-    #       geom_ribbon(aes(ymin=qt_025, ymax=qt_975), fill = "#11772D", alpha = 0.2)+
-    #       xlab("Time (Hour)")+
-    #       xlim(0, timeLimit*24)+
-    #       theme_bw()+
-    #       scale_y_log10()+
-    #       theme(legend.position = "none")+
-    #       theme(axis.title.x = element_text(face = 'bold', size = 15),
-    #             axis.title.y = element_text(face = 'bold', size = 15),
-    #             axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
-    #             axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
-    #             strip.text.x = element_text(face = 'bold', size = 10))+
-    #       geom_text(aes(x=timeLimit*24, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-    #       annotate("segment", x=0, xend=timeLimit*24, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)+ 
-    #       ylab(paste0("Viral Load (PFU/mL)"))
-    #   })
-    #   
-    # }
+
     output$summaryPanel <- renderUI({
       tagList(
         uiOutput("summaryPlanTitle"),
@@ -944,6 +932,12 @@ server <- function(input, output, session) {
           # choiceList <- exp(mean(log(ecParameter$standard_value)))
           
           ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90
+          #sanity check
+          for(i in 1:nrow(ecParameter)){
+            if(grepl("ug", ecParameter[i,]$standard_units)){
+              ecParameter[i,]$value <- ecParameter[i,]$standard_value
+            }
+          }
           tempRange <- c()
           if(is.na(input$virusInput) || input$virusInput==""){
             tempRange[[1]] <- ecParameter
@@ -1021,29 +1015,8 @@ server <- function(input, output, session) {
     }else{
       lapply(1:(rv$keep_track), function(tabNo){
         testDF <- resultRecord$result[[tabNo]]
-        # tempLocal[[tabNo]] <<- testDF
-        # 
-        # output[[paste0("rltSummary", tabNo)]] <- renderbs4ValueBox({
-        #   bs4ValueBox(
-        #     value = HTML(paste("<b>Dosing Regimen Plan</b>", tabNo)),
-        #     subtitle = rltSummaryText(input, tabNo),
-        #     width = 12
-        #     # ,icon = icon("fa fa-hospital-o")
-        #     # ,href = "#"
-        #   )
-        # })
         output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, input$targetEC)})
-        # output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
-        # output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({
-        #   tagList(
-        #     h6(paste("Table: Minimum/Maximum PTA corresponding to observed",input$targetEC,"values"))
-        #   )
-        # })
-        # output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
-        #   rhandsontable(ptaTable(testDF, controlFlow), width = 450, rowHeaderWidth = 120,readOnly = TRUE) %>%
-        #     hot_cols(c(2:4), valign='htRight') %>%
-        #     hot_cols(colWidths = c(100, 80, 120))
-        # })
+
       })
     }
     

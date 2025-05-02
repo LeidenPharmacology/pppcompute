@@ -53,11 +53,12 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
     d/dt(centr) <- Ka*depot - ke*centr
     d/dt(eff)   <- Kin - Kout*(1-effDrug)*eff
     d/dt(auc)   <- C_centr #adding AUC into the rxode
-
     auc(0) <- 0
     eff(0) <- 0
     
   })
+  
+  t05 <- log(2)*vd/cl
   
   ev <- eventTable()
   ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
@@ -74,91 +75,6 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
             tv.Vc = vd,
             Kin = 1,
             Kout = 1,
-            EC50 = ec50)
-  
-  inits <- c(depot=0,
-             centr=0,
-             peri=0,
-             effect=0,
-             auc = 0)
-  
-  omega <- diag(2)
-  # diag(omega) <- c(0.4^2)
-  diag(omega) <- omegaList
-  dimnames(omega) <- list(NULL,c("eta.Vc","eta.CL"))
-  
-  sim_p  <- rxSolve(mod, par1, ev, inits, omega=omega)
-  
-  return(sim_p)
-}
-
-#' One-compartment model 
-simulateCoreTissue <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaList, BW, BP, Fractions){
-  mod <- RxODE({
-    Vc <- tv.Vc*exp(eta.Vc)
-    C_centr <- centr/Vc * fu
-    CL <-  tv.CL*exp(eta.CL) ## This is coded as a variable in the model
-    ke <- CL/Vc
-    effDrug <- C_centr/(EC50+C_centr)
-
-    d/dt(depot) <- -Ka*depot
-    d/dt(centr) <- Ka*depot - ke*centr
-    d/dt(eff)   <- Kin - Kout*(1-effDrug)*eff
-    d/dt(auc)   <- C_centr #adding AUC into the rxode
-
-    #Tissue
-    d/dt(brain) <- Qbrain * (centr/Vc*BP - brain/Vbrain/(Kpubrain * fu)* BP)
-    d/dt(liver) <- Qliver * (centr/Vc*BP - liver/Vliver/(Kpuliver * fu)* BP)
-    d/dt(lung) <- Qlung * (centr/Vc*BP - lung/Vlung/(Kpulung * fu)* BP)
-    d/dt(kidney) <- Qkidney * (centr/Vc*BP - kidney/Vkidney/(Kpukidney * fu)* BP) 
-    
-    auc(0) <- 0
-    eff(0) <- 0
-    brain(0) <- 0
-    liver(0) <- 0
-    lung(0) <- 0
-    kidney(0) <- 0
-  })
-  
-  ev <- eventTable()
-  ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
-  if(dose$nbr1 > 1){
-    ev$add.dosing(dose = dose$md,start.time = 0+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
-  }
-  ev$add.sampling(seq(0,(dose$D1)*24, by=0.5))
-  ev <- ev%>%et(id=1:100) 
-  
-  Qc = 308.8  # Cardiac output  (L/h)
-  Qlung     = 1        * Qc
-  Qkidney   = 0.19     * Qc
-  Qbrain    = 0.12     * Qc 
-  Qliver    = 0.215385 * Qc
-  
-  Vliver   = 0.021    * BW
-  Vlung    = 0.0076   * BW ##########!!!!!!!!!!!
-  Vkidney  = 0.0044   * BW
-  Vbrain   = 0.02     * BW
-  
-  par1 <- c(Ka = 1,
-            tv.CL = cl,
-            # between subject variability
-            fu = fu,
-            tv.Vc = vd,
-            Kin = 1,
-            Kout = 1,
-            BP = BP,
-            Qlung = Qlung,
-            Qkidney = Qkidney,
-            Qbrain = Qbrain,
-            Qliver = Qliver,
-            Vlung = Vlung,
-            Vkidney = Vkidney,
-            Vbrain = Vbrain,
-            Vliver = Vliver,
-            Kpubrain = Fractions[3,'Partition.coefficient'],
-            Kpuliver = Fractions[7,'Partition.coefficient'],
-            Kpulung = Fractions[8,'Partition.coefficient'],
-            Kpukidney = Fractions[6,'Partition.coefficient'],
             EC50 = ec50)
   
   inits <- c(depot=0,
@@ -211,19 +127,14 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     ecMax <- ecMax/(90/(100-90))^(sqrt(1))
   }
   
-  tissueList <- input$tissueSelection
-  tissueList <- tissueList[tissueList!="Plasma"] #tissue list exclude the plasma as it will be the total pk profile
-  tissueLen <- length(tissueList)
-  tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable$chembl_id,]
-  pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==input$drugNameInput,]
-
   if(!isTruthy(input$modelSelection)){
-    pk_data <- simulateCoreOneCompartment(dose = dose,vd = Vd,cl = CL,fu = fu,FBio = FBio,ec50 = EC50,omegaList = controlFlow$omega)
-    
-    if(nrow(tissueParameter)>0){
-      pk_data <- simulateCoreTissue(dose = dose,vd = Vd,cl = CL,fu = fu,FBio = FBio,ec50 = EC50,omegaList = controlFlow$omega, 
-                                    BW = input$bw, BP = pkParameter$Rb[1], Fractions = tissueParameter)
-    }
+    pk_data <- simulateCoreOneCompartment(dose = dose,
+                                          vd = Vd,
+                                          cl = CL,
+                                          fu = fu,
+                                          FBio = FBio,
+                                          ec50 = EC50,
+                                          omegaList = controlFlow$omega)
   }else{
     pk_data <- simulateReferenceModel(dose = dose, 
                                       modelSelection = input$modelSelection)
@@ -233,7 +144,9 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   #concentration and effect quantile df
   quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
   quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  quantile_tissue <- data.frame(Time = rep(time_points, length(tissueList)), qt_025=NA, qt_50=NA, qt_975=NA, Tissue = NA)
+  
+  tissueList <- input$tissueSelection
+  tissueList <- tissueList[tissueList!="Plasma"] #tissue list exclude the plasma as it will be the total pk profile
   
   for(i in 1:length(time_points)){
     time_i <- time_points[i]
@@ -244,12 +157,6 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
     quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
 
-    for(j in 1:length(tissueList)){
-      qt <- quantile(sim_time[[tolower(tissueList[j])]], prob = c(.025, .5, .975))
-      quantile_tissue[(tissueLen*(i-1)+j),1] <- time_i
-      quantile_tissue[(tissueLen*(i-1)+j),2:4] <- c(qt[1], qt[2], qt[3])
-      quantile_tissue[(tissueLen*(i-1)+j),5] <- tissueList[j]
-    }
   }
   
   quantile_plasma <- cbind(quantile_concentration, Tissue = "Plasma")
@@ -279,25 +186,25 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   tempAUCtau <- c()
   tempSite <- c()
   if(length(tissueList)>0){
-    # tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable$chembl_id,]
-    # quantile_tissue <- data.frame(Time = rep(time_points, length(tissueList)), qt_025=NA, qt_50=NA, qt_975=NA, Tissue = NA)
-    # tissueLen <- length(tissueList)
-    # tissueParameter <- tissueParameter[tissueParameter$Tissue %in% tissueList,]
-    # for(i in 1:nrow(quantile_concentration)){
-    #   if(nrow(tissueParameter) > 0){
-    #     qt <- quantile_concentration[i, c(2:4)]
-    #     time_i <- quantile_concentration[i, c(1)]
-    #     tempRow <- lapply(tissueParameter$Partition.coefficient, function(x){
-    #       return(qt*x)
-    #     })
-    #     quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 1] <- rep(time_i, tissueLen) #set the repeat time points
-    #     tempRows <- do.call(rbind, tempRow)
-    #     quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 2] <- tempRows[,1] #set the different quantile value
-    #     quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 3] <- tempRows[,2] #set the different quantile value
-    #     quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 4] <- tempRows[,3] #set the different quantile value
-    #     quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 5] <- tissueList #set the different tissue names
-    #   }
-    # }
+    tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable$chembl_id,]
+    quantile_tissue <- data.frame(Time = rep(time_points, length(tissueList)), qt_025=NA, qt_50=NA, qt_975=NA, Tissue = NA)
+    tissueLen <- length(tissueList)
+    tissueParameter <- tissueParameter[tissueParameter$Tissue %in% tissueList,]
+    for(i in 1:nrow(quantile_concentration)){
+      if(nrow(tissueParameter) != 0){
+        qt <- quantile_concentration[i, c(2:4)]
+        time_i <- quantile_concentration[i, c(1)]
+        tempRow <- lapply(tissueParameter$Partition.coefficient, function(x){
+          return(qt*x)
+        })
+        quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 1] <- rep(time_i, tissueLen) #set the repeat time points
+        tempRows <- do.call(rbind, tempRow)
+        quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 2] <- tempRows[,1] #set the different quantile value
+        quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 3] <- tempRows[,2] #set the different quantile value
+        quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 4] <- tempRows[,3] #set the different quantile value
+        quantile_tissue[(tissueLen*(i-1)+1):(tissueLen*i), 5] <- tissueList #set the different tissue names
+      }
+    }
     
     tempDF <- quantile_tissue %>% group_by(Tissue) %>% group_split
     for(i in 1:length(tempDF)){
