@@ -262,8 +262,8 @@ server <- function(input, output, session) {
       controlFlow$fbio <- NA
       controlFlow$proteinBinding <- NA
       if(nrow(pkOtherParameter)!=0){
-        controlFlow$fbio <- pkOtherParameter$Bioavailability
-        controlFlow$proteinBinding <- pkOtherParameter$Protein_binding
+        controlFlow$fbio <- pkOtherParameter$Bioavailability[1]
+        controlFlow$proteinBinding <- pkOtherParameter$Protein_binding[1]
       }
       
       updateNumericInput(session = session, inputId = "vdss", value = controlFlow$vdss)
@@ -926,8 +926,8 @@ server <- function(input, output, session) {
         controlFlow$fbio <- NA
         controlFlow$proteinBinding <- NA
         if(nrow(pkOtherParameter)!=0){
-          controlFlow$fbio <- pkOtherParameter$Bioavailability
-          controlFlow$proteinBinding <- pkOtherParameter$Protein_binding
+          controlFlow$fbio <- pkOtherParameter$Bioavailability[1]
+          controlFlow$proteinBinding <- pkOtherParameter$Protein_binding[1]
         }
         
         updateNumericInput(session = session, inputId = "vdss", value = controlFlow$vdss)
