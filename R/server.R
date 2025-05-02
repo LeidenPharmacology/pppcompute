@@ -262,9 +262,10 @@ server <- function(input, output, session) {
       controlFlow$fbio <- NA
       controlFlow$proteinBinding <- NA
       if(nrow(pkOtherParameter)!=0){
-        controlFlow$fbio <- pkOtherParameter$Bioavailability
-        controlFlow$proteinBinding <- pkOtherParameter$Protein_binding
+        controlFlow$fbio <- pkOtherParameter$Bioavailability[1]
+        controlFlow$proteinBinding <- pkOtherParameter$Protein_binding[1]
       }
+      # print(pkOtherParameter)
       
       updateNumericInput(session = session, inputId = "vdss", value = controlFlow$vdss)
       updateNumericInput(session = session, inputId = "cl", value = controlFlow$cl)
@@ -876,6 +877,7 @@ server <- function(input, output, session) {
     }
   })
   
+  #Loading dose UI control
   observeEvent(eventExpr = {
     buttons <- paste0("doseControl_",1:rv$keep_track)
     list_of_buttons = NULL
@@ -926,8 +928,8 @@ server <- function(input, output, session) {
         controlFlow$fbio <- NA
         controlFlow$proteinBinding <- NA
         if(nrow(pkOtherParameter)!=0){
-          controlFlow$fbio <- pkOtherParameter$Bioavailability
-          controlFlow$proteinBinding <- pkOtherParameter$Protein_binding
+          controlFlow$fbio <- pkOtherParameter$Bioavailability[1]
+          controlFlow$proteinBinding <- pkOtherParameter$Protein_binding[1]
         }
         
         updateNumericInput(session = session, inputId = "vdss", value = controlFlow$vdss)

@@ -175,7 +175,7 @@ ui <- dashboardPage(
           )
         ),
         hr(),
-        selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Brain", "Lung", "Liver"), multiple = TRUE, selected = "Plasma")
+        selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Kidney", "Lung", "Liver"), multiple = TRUE, selected = "Plasma")
         ,br(),
         br()
       ),
