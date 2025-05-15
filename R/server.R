@@ -279,7 +279,7 @@ server <- function(input, output, session) {
       updateNumericInput(session = session, inputId = "proteinBinding", value = controlFlow$proteinBinding)
       #update the pk/pd parameters
       choiceList <- c(50000)
-      ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput),]
+      ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput & ecParameter$standard_units == 'nM'),]
       ecParameter <- na.omit(ecParameter)
 
       if(nrow(ecParameter)!=0){
@@ -326,9 +326,10 @@ server <- function(input, output, session) {
       #Add the drug dosing regimen from the dataset 04-10-2025
       #The initial dosing regimen will be updated before selecting a drug
       controlFlow$currentDR <- controlFlow$refDR
+      
       if(nrow(controlFlow$dosingRegimen)>0){
-        tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$drug_name == input$drugNameInput,]
-        
+        tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == input$drugNameInput,]
+        print(tempDR)
         if(isTruthy(tempDR)){
           if(nrow(tempDR)<=0){
             #update all back to initial currentDR
@@ -343,10 +344,10 @@ server <- function(input, output, session) {
             return()
           }
           #update the dosing regimen from the dataset
-          controlFlow$currentDR <- data.frame(initial_dose = tempDR$initial_dose[1] %>% as.numeric, 
-                                              maintain_dose = floor(tempDR$maintain_dose[1] %>% as.numeric), 
-                                              dosing_interval = 24, 
-                                              duration = floor(str_split_fixed(tempDR$duration, "[\\.,\\|]", 2)[1,1] %>% as.numeric))
+          controlFlow$currentDR <- data.frame(initial_dose = floor(max(tempDR$load.dose%>% as.numeric)/70.0), 
+                                              maintain_dose = floor(max(tempDR$main.dose%>% as.numeric)/70.0), 
+                                              dosing_interval = max(tempDR$dose.int), 
+                                              duration = max(tempDR$duration))
         }
         #update the new dosing regimen
         for (tabNo in 1:(rv$keep_track)){
@@ -357,6 +358,7 @@ server <- function(input, output, session) {
           updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
         }
       }
+      print(controlFlow$currentDR)
       
     }
     
@@ -410,7 +412,7 @@ server <- function(input, output, session) {
     controlFlow$pkTissueTable <- dbReadTable(pppDB, "Drug_Tissue_Partition")
     controlFlow$icTable <- dbReadTable(pppDB, "Bioassay_Virus_Drug")
     controlFlow$popModel <- dbReadTable(pppDB, "Drug_Model_Library")
-    controlFlow$dosingRegimen <- dbReadTable(pppDB, "Dosing_Regimen")
+    controlFlow$dosingRegimen <- dbReadTable(pppDB, "Dosing_Regimen_Drug")
     #filter drugs
     controlFlow$icTable <- controlFlow$icTable[controlFlow$icTable$chembl_id %in% controlFlow$displayTable$chembl_id,]
     #filter virus or virus family
@@ -418,9 +420,11 @@ server <- function(input, output, session) {
     controlFlow$icTable <- controlFlow$icTable[,-c(3:7,11:25)]
     controlFlow$icTable <- unique(controlFlow$icTable)
 
-    controlFlow$dosingRegimen <- controlFlow$dosingRegimen[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$dosingRegimen$virus)),]
+    controlFlow$dosingRegimen <- controlFlow$dosingRegimen[(grepl(paste(unique(controlFlow$displayTable$chembl_id),collapse="|"), controlFlow$dosingRegimen$chembl_id)),]
     if(nrow(controlFlow$dosingRegimen) <= 0){
       controlFlow$currentDR <- controlFlow$refDR
+    }else{
+      controlFlow$currentDR <- data.frame(initial_dose = controlFlow$dosingRegimen$load.dose[1], maintain_dose = controlFlow$dosingRegimen$main.dose[1], dosing_interval = controlFlow$dosingRegimen$dose.int[1], duration = controlFlow$dosingRegimen$duration[1])
     }
   })
   
@@ -878,13 +882,13 @@ server <- function(input, output, session) {
       output[[paste0("ld_", selectTab)]] <- renderUI({
         numericInput((paste0("init1_1_", selectTab)), HTML("Loading Dose (mg): <br/><br/>"), value = controlFlow$currentDR$initial_dose*input$bw, min = 0, max = 30, step = 1)
       })
-      numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1)
-      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg):", value = 5*input$bw)
+      # numericInput("init1_1_1", "Loading Dose (mg/kg):", value = controlFlow$currentDR$initial_dose, min = 0, max = 30, step = 1)
+      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg):", value = controlFlow$currentDR$maintain_dose*input$bw)
     }else{
       output[[paste0("ld_", selectTab)]] <- renderUI({
         numericInput((paste0("init1_1_", selectTab)), "Loading Dose (mg/kg):", value = controlFlow$currentDR$initial_dose, min = 0, max = 30, step = 1)
       })
-      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg/kg):", value = 5)
+      updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg/kg):", value = controlFlow$currentDR$maintain_dose)
     }
     
     
@@ -924,7 +928,7 @@ server <- function(input, output, session) {
         updateNumericInput(session = session, inputId = "proteinBinding", value = controlFlow$proteinBinding)
         #update the pk/pd parameters
         choiceList <- c(50000)
-        ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput),]
+        ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput & ecParameter$standard_units == 'nM'),]
         ecParameter <- na.omit(ecParameter)
         
         if(nrow(ecParameter)!=0){
