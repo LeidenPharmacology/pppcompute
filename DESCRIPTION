@@ -1,0 +1,37 @@
+Package: pppcompute
+Type: Shiny
+Title: PPP Compute - Interactive Application for Predictive Processing Pipelines
+Version: 0.1.0
+Author: Qinhao Wu
+Maintainer: Your Name <your.email@example.com>
+Description: A Shiny web application for interactive computation and visualization of predictive processing pipelines (PPP). Includes data upload, preprocessing, model computation, and result visualization.
+License: MIT + file LICENSE
+Encoding: UTF-8
+LazyData: true
+Imports:
+	bs4Dash,
+	htmltools,
+	DT,
+	fresh,
+	shiny,
+	shinybusy,
+	shinyWidgets,
+	shinyjs,
+	RSQLite,
+	readxl,
+	shinyhelper,
+	stringr,
+	ggplot2,
+	dplyr,
+	rxode2,
+	units,
+	DBI,
+	measurements,
+	purrr,
+	readr,
+	rhandsontable,
+	cowplot,
+	pracma
+RoxygenNote: 7.3.2
+Depends:
+    R (>= 4.4.1)

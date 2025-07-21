@@ -4,7 +4,7 @@
 #'
 #' Author: Qinhao Wu
 set.seed(32)
-rxSetSeed(32)
+rxode2::rxSetSeed(32)
 
 simulateReferenceModel <- function(dose, modelSelection){
 
@@ -61,9 +61,9 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaL
   t05 <- log(2)*vd/cl
   
   ev <- eventTable()
-  ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
+  ev$add.dosing(dose = dose$ld,start.time = dose$Delay1,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
   if(dose$nbr1 > 1){
-    ev$add.dosing(dose = dose$md,start.time = 0+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
+    ev$add.dosing(dose = dose$md,start.time = dose$Delay1+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
   }
   ev$add.sampling(seq(0,(dose$D1)*24, by=0.5))
   ev <- ev%>%et(id=1:100) 
@@ -106,10 +106,13 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   
   tempD1 <- input[[paste0("D1_", tempNo)]]
   tempII <- input[[paste0("ii1_", tempNo)]]
+  tempDelay <- input[[paste0("Delay1_", tempNo)]]
   
   dose$D1 <- max(tempD1,floor(tempII/24))
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
+  dose$Delay1 <- tempDelay*24
+  
   fu <- 1-input$proteinBinding/100 #free fragment
   FBio <- input$FBio/100
   Vd <- input$vdss* (input$bw/70)     # L; only for DrugBank and also times kg or not
@@ -166,18 +169,20 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   
   #calculate the steady concentration time
   t0.5 <- log(2)*Vd/CL
-  steadyTime <- ceiling(t0.5*5) # steady state: 5 times t-half
+  steadyTime <- ceiling(t0.5*5)+tempDelay*24 # steady state: 5 times t-half
+  print(steadyTime)
+  print(time_points)
   if(steadyTime>=tempD1*24){
-    steadyTime <- floor(tempD1*24-24)
+    steadyTime <- floor(tempD1*24-24)+tempDelay*24
   }
   minCon <- min(quantile_concentration$qt_025)
   maxCon <- max(quantile_concentration$qt_975)
-  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
-  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time %in% c(steadyTime:nrow(quantile_concentration))])
+  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
+  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
   
   # check <- quantile_concentration[quantile_concentration$Time %in% c(steadyTime:(steadyTime+23)),]
-  AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+23))]
-  AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time %in% c(steadyTime:(steadyTime+tempII-1))]
+  AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+23)]
+  AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+tempII-1)]
   
   #calculating the AUC and Cmax Cmin etc.
   tempCMax <- c()
@@ -210,8 +215,8 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     for(i in 1:length(tempDF)){
       tempTissue <- tempDF[[i]]
       
-      tempCMax <- append(tempCMax, max(tempTissue$qt_50[tempTissue$Time %in% c(steadyTime:nrow(tempTissue))])) 
-      tempCMin <- append(tempCMin, min(tempTissue$qt_50[tempTissue$Time %in% c(steadyTime:nrow(tempTissue))]))
+      tempCMax <- append(tempCMax, max(tempTissue$qt_50[tempTissue$Time >= steadyTime])) 
+      tempCMin <- append(tempCMin, min(tempTissue$qt_50[tempTissue$Time >= steadyTime]))
       
       partAUC24 <- AUC_24*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
       partAUCtau <- AUC_tau*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient

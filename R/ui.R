@@ -1,8 +1,10 @@
 library(bs4Dash)
 library(htmltools)
 library(DT)
+library(effsize)
 library(fresh)
 library(shiny)
+library(shinybusy)
 library(shinyWidgets)
 library(shinyjs)
 library(RSQLite)
@@ -21,9 +23,14 @@ library(rhandsontable)
 library(cowplot)
 library(pracma)
 
-source("viral_dynamics.R")
-source("rxode_module.R")
+# Extra files for the 
+if(!interactive()){
+  source("clinical_trial.R")
+  source("viral_dynamics.R")
+  source("rxode_module.R")
+}
 
+# 06-27: Maybe to retire code for the header modification when half-fold or fully open
 css <- c(
   ".sidebar-mini.sidebar-collapse .brand-text {",
   "  all: unset;",
@@ -58,6 +65,7 @@ js <- c(
   "});",
   "});"
 )
+#Here is to change the appearance of empty UI to light red 
 jsColour <- "
       $(document).on('shiny:inputchanged', function(event) {
         if (event.target.type === 'number') {
@@ -80,7 +88,10 @@ jsColour <- "
       });
     "
 
+#The beginning of the UI page, with a dashboardPage
 ui <- dashboardPage(
+  # The setting of the header on the top of sidebar
+  # Right now it shows the "PPP Platform Demo"
   title = "PPP Platform Demo",
   help = NULL, dark = NULL, #cancel the help and dark switch
   header = dashboardHeader(
@@ -88,157 +99,345 @@ ui <- dashboardPage(
       title = "test",color = 'navy'
     )
   ),
-  # sidebar = customSideBar,
+  # sidebar UI with the User selection on the drug simulation and the clinical trial design
   sidebar = dashboardSidebar(
     skin = "light",
     disable = FALSE,
     status = "navy",
     minified = FALSE,
-    # fixed = FALSE,
+    
+    # 06-27: maybe retire code for the sidebar header change 
     tags$head(tags$style(HTML(css)),
               tags$script(HTML(js))),
-    # tags$style(paste0(".shiny-input-number.form-control.shiny-bound-input {background-color: ", "#fa6", " !important;})")),
+    # Using the predefined css and js file to highlight the unfilled parameter with light red
     tags$head(
       tags$script(HTML(jsColour))
     ),
+    # Predefined the height of the select UI and the word location of all UI
     tags$head(tags$style(".rightAlign{float:right;}")),
     tags$head(
       tags$style(HTML(".selectize-control {position: static;}"))
     ),
-    fluidRow(
-      column(width = 6, offset = 6,
-             actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
-                          style="color: #fff; background-color: #001158; border-color: #001158"
-                          , class = 'rightAlign')
-      )
-    ),
     
-    
-    accordion(
-      id = "parameterDrugSim",
-      accordionItem(
-        title = "Virus Selection",
-        status = "navy",
-        collapsed = FALSE,
-        selectizeInput(inputId = 'virusFamilyInput',
-                       # width = 400,
-                       multiple = FALSE,
-                       label = 'Virus Family',
-                       # choices = df.virus$Virus
-                       choices = c()
-        ),
-        selectizeInput(inputId = 'virusInput',
-                       multiple = FALSE,
-                       label = 'Virus Name',
-                       choices = c('')
-        ),
-        tags$style(type='text/css', 
-                     ".selectize-dropdown-content {
+    # Start of the tabset in switching drug repurposing and clinical trial design
+    tabsetPanel(id = "switchSimCT",
+                # Start of the drug repurposing with PKPD simulation
+                tabPanel(title = "PK/PD Simulation",
+                         # Defined button of simulation floating on top of the resting accordion folder
+                         # This button is used to submit the parameters for PKPD simulation
+                         fluidRow(
+                           column(width = 6, offset = 6,
+                                  actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
+                                               style="color: #fff; background-color: #001158; border-color: #001158"
+                                               , class = 'rightAlign')
+                           )
+                         ),
+                         # Define the first section of the viral family/virus selection
+                         accordion(
+                           id = "parameterDrugSim",
+                           accordionItem(
+                             title = "Virus Selection",
+                             status = "navy",
+                             collapsed = FALSE,
+                             # Selection of the viral family
+                             selectizeInput(inputId = 'virusFamilyInput',
+                                            # width = 400,
+                                            multiple = FALSE,
+                                            label = 'Virus Family',
+                                            # choices = df.virus$Virus
+                                            choices = c('')
+                             ),
+                             # selection of the virus depeding on the viral family
+                             selectizeInput(inputId = 'virusInput',
+                                            multiple = FALSE,
+                                            label = 'Virus Name',
+                                            choices = c('')
+                             ),
+                             # control the drop-down menu height
+                             tags$style(type='text/css', 
+                                        ".selectize-dropdown-content {
                                        max-height: 110px; ## CHANGE THIS
                                        }"
-        )
-        ,br()
-        ,br()
-        ,br()
-        ,br()
-      ),
-      
-      accordionItem(
-        title = "Drug and Pharmacokinetic Parameters",
-        status = "navy",
-        collapsed = TRUE,
-        
-        selectizeInput(inputId = 'drugNameInput',
-                       label = 'Drug Selection',
-                       choices = c("")),
-        
-        fluidRow(
-          column(width = 6,
-                 prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
-          ),
-          column(6,
-                 conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
-          ) 
-          
-        ),
-        conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
-        selectInput("administrationRouteSelection", "Route of administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
-        uiOutput("oralPKParameter"),
-        fluidRow(
-          column(6,
-                 numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
-                 ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
-          ),
-          column(6,
-                 numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-                 
-          )
-        ),
-        hr(),
-        selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Lung", "Liver", "Kidney"), multiple = TRUE, selected = "Plasma")
-        ,br(),
-        br()
-      ),
-      accordionItem(
-        title = "Pharmacodynamics",
-        status = "navy",
-        collapsed = TRUE,
-        fluidRow(
-          column(12,
-                 selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "Probability of Target Attainment")
-          )
-        ),
-        conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
-        ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
-        ,br()
-        ,br()
-        ,br()
-      ),
-      accordionItem(
-        title = "Dosing Regimen",
-        status = "navy",
-        collapsed = TRUE,
-        fluidRow(
-          column(width = 8, offset = 4,
-                 actionButton(inputId = "removeDosingRegimen", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
-                              style="color: #fff; background-color: #001158; border-color: #001158"
-                              , class = 'rightAlign')
-                 ,actionButton(inputId = "addDosingRegimen", label = "Add", icon = tags$i(class = "fa-solid fa-plus"),
-                              style="color: #fff; background-color: #001158; border-color: #001158"
-                              , class = 'rightAlign')
-          )
-        ),
-        tabsetPanel(
-          id = "dosePanel",
-          # type = "pills",
-          tabPanel("Regimen 1",
-                   fluidRow(
-                     column(12,
-                            prettySwitch("doseControl_1",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
-                     )
-                   ),
-                   fluidRow(
-                     column(6,
-                            # numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
-                            uiOutput("ld_1"),
-                            numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1)
-                     ),
-                     column(6,
-                            numericInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-                            numericInput("ii1_1","Dosing Interval (h):",min = 1, max = 24,value=24, step=1)
-                     )
-                   )
-                   )
-        )
-      ),
-      accordionItem(
-        title = "Patient Settings",
-        status = "navy",
-        collapsed = TRUE,
-        numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
-      )
-      
-    ), #end of the first accordion
+                             )
+                             ,br()
+                             ,br()
+                             ,br()
+                             ,br()
+                           ),
+                           # Define the drug selection based on the previous viral family selection
+                           accordionItem(
+                             title = "Drug and Pharmacokinetic Parameters",
+                             status = "navy",
+                             collapsed = TRUE,
+                             fluidRow(
+                               column(width = 8, offset = 4,
+                                      actionButton(inputId = "removeDosingRegimenDrug", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
+                                                   style="color: #fff; background-color: #001158; border-color: #001158"
+                                                   , class = 'rightAlign')
+                                      ,actionButton(inputId = "addDosingRegimenDrug", label = "Add", icon = tags$i(class = "fa-solid fa-plus"),
+                                                    style="color: #fff; background-color: #001158; border-color: #001158"
+                                                    , class = 'rightAlign')
+                               )
+                             ),
+                             tabsetPanel(
+                               id = "multipleDrugSelection",
+                               tabPanel(
+                                 "Regimen 1",
+                                 # Selection of the drug name, depending on the drug has been tested with the selected viral fmaily or virus 
+                                 # It will check the existence of the in-vitro EC50/90 from the PPP-db
+                                 selectizeInput(inputId = 'drugNameInput',
+                                                label = 'Drug Selection',
+                                                choices = c("")),
+                                 # Control of the usage of the PopPK model library, depending on the combination of the drug and virus
+                                 fluidRow(
+                                   # Switch UI to define whether using model library or not
+                                   column(width = 6,
+                                          prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
+                                   ),
+                                   # Dynamic UI based on "modelSwitch" to show the selected model one-liner in the modal dialogue. Depending on the "modelSelectionPanel"
+                                   column(6,
+                                          conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
+                                   ) 
+                                   
+                                 ),
+                                 # Dynamic UI based on "modelSwitch" to select the PopPK model selection from the selected drug and virus combination.
+                                 conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
+                                 
+                                 # Selection of the administration route.
+                                 selectInput("administrationRouteSelection", "Route of administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
+                                 # Dynamic section for the oral administration drug.
+                                 uiOutput("oralPKParameter"),
+                                 # Selection of the clearance, protein binding, and volume of distribution.
+                                 # These parameters are mandatory
+                                 # 06/27: (Decision Point) Extra action point, if there is parameter value generated by QSR model, appearance on UI?
+                                 fluidRow(
+                                   column(6,
+                                          numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
+                                          ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
+                                   ),
+                                   column(6,
+                                          numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
+                                          
+                                   )
+                                 ),
+                                 hr(),
+                                 selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Lung", "Liver", "Kidney"), multiple = TRUE, selected = "Plasma")
+                                 ,br(),
+                                 br()
+                               )# end of tabPanel
+                             )
+                             
+                           ),
+                           accordionItem(
+                             title = "Pharmacodynamics",
+                             status = "navy",
+                             collapsed = TRUE,
+                             fluidRow(
+                               column(12,
+                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "Probability of Target Attainment")
+                               )
+                             ),
+                             conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
+                             ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
+                             ,br()
+                             ,br()
+                             ,br()
+                           ),
+                           accordionItem(
+                             title = "Dosing Regimen",
+                             status = "navy",
+                             collapsed = TRUE,
+                             fluidRow(
+                               column(width = 8, offset = 4,
+                                      actionButton(inputId = "removeDosingRegimen", label = "Remove", icon = tags$i(class = "fa-solid fa-minus"),
+                                                   style="color: #fff; background-color: #001158; border-color: #001158"
+                                                   , class = 'rightAlign')
+                                      ,actionButton(inputId = "addDosingRegimen", label = "Add", icon = tags$i(class = "fa-solid fa-plus"),
+                                                    style="color: #fff; background-color: #001158; border-color: #001158"
+                                                    , class = 'rightAlign')
+                               )
+                             ),
+                             tabsetPanel(
+                               id = "dosePanel",
+                               # type = "pills",
+                               tabPanel("Regimen 1",
+                                        fluidRow(
+                                          column(12,
+                                                 prettySwitch("doseControl_1",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+                                          )
+                                        ),
+                                        fluidRow(
+                                          column(6,
+                                                 # numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
+                                                 uiOutput("ld_1"),
+                                                 numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1),
+                                                 numericInput("Delay1_1","Delay (day):",min = 0, max = 6, value = 0,step = 1)
+                                          ),
+                                          column(6,
+                                                 numericInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
+                                                 numericInput("ii1_1","Dosing Interval (h):",min = 1, max = 24,value=24, step=1)
+                                          )
+                                        )
+                               )
+                             )
+                           ),
+                           accordionItem(
+                             title = "Patient Settings",
+                             status = "navy",
+                             collapsed = TRUE,
+                             numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
+                           )
+                           
+                         )
+                ),
+                tabPanel(title = "Clincial Trial Design",
+                         fluidRow(
+                           column(width = 8, offset = 4,
+                                  actionButton(inputId = "submitCT", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
+                                               style="color: #fff; background-color: #001158; border-color: #001158"
+                                               , class = 'rightAlign')
+                           )
+                         ),
+                         accordion(
+                           id = "clinicalTrialSelect",
+                           accordionItem(
+                             title = "Sample Size Estimation",
+                             status = "navy",
+                             collapsed = FALSE,
+                             fluidRow(
+                               column(width = 12,
+                                      # 1. Selecting the endpoint for the treatment group
+                                      selectizeInput(inputId = 'endpointCT',
+                                                     # width = 400,
+                                                     label = 'Viral Dynamics Endpoint Selection',
+                                                     multiple = FALSE,
+                                                     choices = c("Absolute Viral Load" = "AVL", "Area under Viral Dynamics Curve" = "AUC"), selected = "AVL")
+                               ),
+                               column(width = 12,
+                                      # 1. Selecting the dosing regimen for the treatment group
+                                      selectizeInput(inputId = 'treatmentSelectionCT',
+                                                     # width = 400,
+                                                     multiple = TRUE,
+                                                     label = 'Treatment Group Selection',
+                                                     choices = c("Regimen 1"), selected = "Regimen 1")
+                               ),
+                               column(width = 12,
+                                      # 2. Selecting the statistical testing
+                                      selectizeInput(inputId = 'testSelectionCT',
+                                                     # width = 400,
+                                                     multiple = FALSE,
+                                                     label = 'Test Selection',
+                                                     choices = c("Welch's t Test" = "t", "Wilcoxon Mann-Whitney U Test" = "wilcox"), 
+                                                     selected = "t")
+                               ),
+                               column(width = 12,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+                                      HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Allocation Ratio: </b>")
+                               ),
+                               column(width = 6,
+                                      # 2.1. Selecting the proportion
+                                      numericInput('controlGroupCT', 
+                                                   label = 'Control Group',
+                                                   value = 1, min = 1,max = 100)
+                               ),
+                               column(width = 6,
+                                      # 2.1. Selecting the proportion
+                                      numericInput('treatmentGroupCT', 
+                                                   label = 'Treatment Group',
+                                                   value = 1, min = 1,max = 100)
+                               ),
+                               # 3. Input the power and the significance level
+                               column(width = 12,
+                                      numericInput('powerCT', 
+                                                   label = 'Power (%)',
+                                                   value = 80, min = 1,max = 100)
+                               ),
+                               column(width = 12,
+                                      numericInput('significanceCT', 
+                                                   label = 'Significance Level (%)',
+                                                   value = 5, min = 1,max = 100)
+                               )
+                               
+                               
+                               ,br(),
+                               br(),
+                               br(),
+                               br(),
+                               br(),
+                               br()
+                             )
+                           )
+                           ,accordionItem(
+                             title = "Power Analysis",
+                             status = "navy",
+                             collapsed = TRUE,
+                             fluidRow(
+                               column(width = 12,
+                                      # 1. Selecting the endpoint for the treatment group
+                                      selectizeInput(inputId = 'endpointPower',
+                                                     # width = 400,
+                                                     multiple = FALSE,
+                                                     label = 'Viral Dynamics Endpoint Selection',
+                                                     choices = c("Absolute Viral Load" = "AVL", "Area under Viral Dynamics Curve" = "AUC"), selected = "AVL")
+                               ),
+                               column(width = 12,
+                                      # 1. Selecting the dosing regimen for the treatment group
+                                      selectizeInput(inputId = 'treatmentSelectionPower',
+                                                     # width = 400,
+                                                     multiple = TRUE,
+                                                     label = 'Treatment Group Selection',
+                                                     choices = c("Regimen 1"), selected = "Regimen 1")
+                               ),
+                               column(width = 12,
+                                      # 2. Selecting the statistical testing
+                                      selectizeInput(inputId = 'testSelectionPower',
+                                                     # width = 400,
+                                                     multiple = FALSE,
+                                                     label = 'Test Selection',
+                                                     choices = c("Welch's t Test" = "t", "Wilcoxon Mann-Whitney U Test" = "wilcox"), 
+                                                     selected = "t")
+                               ),
+                               column(width = 12,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+                                      HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Allocated Sample Size: </b>")
+                               ),
+                               column(width = 6,
+                                      # 2.1. Selecting the proportion
+                                      numericInput('controlGroupPower', 
+                                                   label = 'Control Group',
+                                                   value = 100, min = 1,max = 1e5)
+                               ),
+                               column(width = 6,
+                                      # 2.1. Selecting the proportion
+                                      numericInput('treatmentGroupPower', 
+                                                   label = 'Treatment Group',
+                                                   value = 100, min = 1,max = 1e5)
+                               ),
+                               # 3. Input the power and the significance level
+                               
+                               column(width = 12,
+                                      numericInput('significancePower', 
+                                                   label = 'Significance Level (%)',
+                                                   value = 5, min = 1,max = 100)
+                               ),
+                               column(width = 12,
+                                      numericInput('tolPower',
+                                                   label = 'Total Simulation Epochs',
+                                                   value = 100, min = 1,max = 10000)
+                               )
+                               ,br(),
+                               br(),
+                               br(),
+                               br(),
+                               br(),
+                               br()
+                             )
+                           )
+                           
+                         )
+                         
+                )
+                
+                
+    )
     ,expandOnHover = TRUE
     ,collapsed = FALSE
   ),
@@ -270,9 +469,10 @@ ui <- dashboardPage(
         )
       )
     )
-
+    
     
   ),
+  # use_busy_spinner(spin = "fading-circle"),
   body = dashboardBody(
     
     use_theme(create_theme(
@@ -281,6 +481,7 @@ ui <- dashboardPage(
       )
     )),
     
+    # tags$style('#summaryPanel * { word-wrap: break-word}'),
     tabsetPanel(id = "displayMain",
                 tabPanel(title = "Summary",
                          br(),
@@ -288,9 +489,7 @@ ui <- dashboardPage(
                            box(width = 12,status = "navy", solidHeader = TRUE,collapsible = FALSE,
                                fluidRow(
                                  column(7,
-                                        shinycssloaders::withSpinner(
-                                          plotOutput("summaryPlot", height = "400px")
-                                        )),
+                                        plotOutput("summaryPlot", height = "400px")),
                                  column(5,
                                         uiOutput("summaryPanel")
                                  )
@@ -309,19 +508,13 @@ ui <- dashboardPage(
                                solidHeader = TRUE,
                                fluidRow(
                                  column(8,
-                                        shinycssloaders::withSpinner(
-                                          
-                                          plotOutput(paste0("PK1"),height="350px")
-                                        )
+                                        plotOutput(paste0("PK1"),height="350px")
                                  ),
                                  column(4,
-                                        # bs4ValueBox(
-                                          uiOutput("rltTableTitle1"),
-                                          rHandsontableOutput("rltSummary1", height = "100px"),
-                                          uiOutput("pkSummaryTitle1"),
-                                          rHandsontableOutput("pkSummaryTable1", height = "150px")
-                                        # )
-                                        # bs4ValueBoxOutput(paste0("rltSummary1"), width = 12)
+                                        uiOutput("rltTableTitle1"),
+                                        rHandsontableOutput("rltSummary1", height = "100px"),
+                                        uiOutput("pkSummaryTitle1"),
+                                        rHandsontableOutput("pkSummaryTable1", height = "150px")
                                         
                                  )
                                )
@@ -335,15 +528,11 @@ ui <- dashboardPage(
                                  column(8,
                                         uiOutput("PTAPlotTitle1"),
                                         # h6("Figure: PTA based on the free drug plasma concentration"),
-                                        shinycssloaders::withSpinner(
-                                          plotOutput("PTASteady1", height="450px")
-                                        )
+                                        plotOutput("PTASteady1", height="450px")
                                  ),
                                  column(4,
                                         uiOutput("minMaxPTATableTitle1"),
-                                        shinycssloaders::withSpinner(
-                                          rHandsontableOutput("minMaxPTATable1")
-                                        )
+                                        rHandsontableOutput("minMaxPTATable1")
                                  )
                                )
                            )

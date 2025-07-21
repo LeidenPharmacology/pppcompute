@@ -16,8 +16,8 @@ viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "PFU/mL",
   vp <- ggplot(data=virusExtra$virus_qt,aes(x=Time))+
     geom_line(aes(y=qt_50), color = "#11772D",linetype=1, linewidth=1)+
     geom_ribbon(aes(ymin=qt_025, ymax=qt_975), fill = "#11772D", alpha = 0.2)+
-    xlab("Time (Hour)")+
-    xlim(0, timeLimit*24)+
+    xlab("Time (Day)")+
+    xlim(0, timeLimit)+
     theme_bw()+
     scale_y_log10()+
     theme(legend.position = "none")+
@@ -27,12 +27,38 @@ viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "PFU/mL",
           axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
           strip.text.x = element_text(face = 'bold', size = 10))
   
-  vp <- vp+geom_text(aes(x=timeLimit*24, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-    annotate("segment", x=0, xend=timeLimit*24, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
+  vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+    annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
   
-  vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
+  # vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
+  vp <- vp+ ylab(paste0("Viral Load"))
   return(vp)
 }
+
+viralCTVisualise <- function(virusExtra, Threshold = 1e4, Unit = "PFU/mL", timeLimit){
+  vp <- c()
+  vp <- ggplot(data=virusExtra,aes(x=Time, color = init, fill = init))+
+    geom_line(aes(y=qt_50),linetype=1, linewidth=1)+
+    geom_ribbon(aes(ymin=qt_025, ymax=qt_975), alpha = 0.2)+
+    scale_color_manual(labels = c("Control", "Treatment"), values = c("#E69965","#3F78C1")) +
+    xlab("Time (Day)")+
+    xlim(0, timeLimit)+
+    theme_bw()+
+    scale_y_log10()+
+    theme(legend.position = "bottom")+
+    theme(axis.title.x = element_text(face = 'bold', size = 15),
+          axis.title.y = element_text(face = 'bold', size = 15),
+          axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
+          axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
+          strip.text.x = element_text(face = 'bold', size = 10))
+  
+  # vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+  #   annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
+  
+  vp <- vp+ ylab(paste0("Viral Load"))
+  return(vp)
+}
+
 # define the plot function outside of the server
 pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC90'){
   pk <- c()
@@ -63,7 +89,8 @@ pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC90'){
             strip.text.x = element_text(face = 'bold', size = 10))
   }
   
-  
+  # 03/07: When we use the protein binding from Mamada et al. We will show the "Free Plasma"
+  # If there is no number, we assume 1 and show the "Total Plasma". We will also generate a warning message to indicate users.
   if(logCheck){
     pk <- pk+scale_y_log10()+ylab("Free Plasma Concentration (mg/L)")
   }else{
@@ -223,6 +250,9 @@ server <- function(input, output, session) {
   rv <- reactiveValues(keep_track = c(1)) # create one for checking the tab panel number
   rv$current_tab <- 1
   
+  rvCT <- reactiveValues(keep_track = c(1)) # create one for checking the tab panel number
+  rvCT$current_tab <- 1
+  
   #locally load the connection of the database
   # pppDB <- dbConnect(RSQLite::SQLite(), paste0(dirname(getwd()),"/R/Data/PPP_db.sqlite"))
   pppDB <- dbConnect(RSQLite::SQLite(), paste0("Data/PPP_db.sqlite"))
@@ -284,17 +314,18 @@ server <- function(input, output, session) {
 
       if(nrow(ecParameter)!=0){
         choiceList <- median(ecParameter$standard_value)
-        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50
+        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50, with the unit mg
         #sanity check
+        # if the ic50/ec50 is mu gram then it needs an extra 1e3
         for(i in 1:nrow(ecParameter)){
           if(grepl("ug", ecParameter[i,]$standard_units)){
-            ecParameter[i,]$value <- ecParameter[i,]$standard_value
+            ecParameter[i,]$value <- ecParameter[i,]$standard_value/1e3
           }
         }
         
         controlFlow$ec50Hist <- ecParameter
         
-        ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90
+        ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90, with the unit mg
         controlFlow$ecHist <- ecParameter
         
         tempRange <- c()
@@ -358,7 +389,7 @@ server <- function(input, output, session) {
           updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
         }
       }
-      print(controlFlow$currentDR)
+      # print(controlFlow$currentDR)
       
     }
     
@@ -428,6 +459,7 @@ server <- function(input, output, session) {
     }
   })
   
+  # This is the Add button for the PKPD Simulation control
   observeEvent(input$addDosingRegimen, {
     
     tabNo <- rv$keep_track+1
@@ -446,8 +478,8 @@ server <- function(input, output, session) {
                              fluidRow(
                                column(6,
                                       uiOutput((paste0("ld_", tabNo))),
-                                      # numericInput((paste0("init1_1_", tabNo)), "Loading Dose (mg/kg):", value = controlFlow$currentDR$initial_dose, min = 0, max = 30, step = 1),
-                                      numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = controlFlow$currentDR$duration,step = 1)
+                                      numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = controlFlow$currentDR$duration,step = 1),
+                                      numericInput((paste0("Delay1_", tabNo)),"Delay (day):",min = 0, max = 6, value = 0,step = 1)
                                )
                                ,column(6,
                                       numericInput((paste0("amt1_1_", tabNo)),"Maintenance Dose (mg/kg):", min = 0, max = 30, value = controlFlow$currentDR$maintain_dose, step = 1),
@@ -461,6 +493,9 @@ server <- function(input, output, session) {
               session = session)
     
     rv$keep_track <- rv$keep_track+1
+    #update the selection in the clinical trial regimen selection
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionCT', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionPower', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
   })
   
   observeEvent(input$removeDosingRegimen, {
@@ -474,6 +509,48 @@ server <- function(input, output, session) {
     removeTab(inputId = "dosePanel",target = paste("Regimen", tabNo), session = session)
     
     rv$keep_track <- rv$keep_track-1
+    #update the selection in the clinical trial regimen selection
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionCT', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionPower', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
+  })
+  
+  # This is the Add button for the PKPD Simulation control
+  observeEvent(input$addDosingRegimenDrug, {
+    
+    tabNo <- rv$keep_track+1
+    if(tabNo>5){
+      showNotification("Error: The maximum number of dosing regimen plan is 5.", duration = 15, type = "error", session = session)
+      return()
+    }
+    
+    insertTab(inputId = "dosePanel", 
+              tab = tabPanel(paste("Regimen", tabNo),
+                             fluidRow(
+                               column(12,
+                                      prettySwitch(paste0("doseControl_", tabNo),label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+                               )
+                             ),
+                             fluidRow(
+                               column(6,
+                                      uiOutput((paste0("ld_", tabNo))),
+                                      numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = controlFlow$currentDR$duration,step = 1),
+                                      numericInput((paste0("Delay1_", tabNo)),"Delay (day):",min = 0, max = 6, value = 0,step = 1)
+                               )
+                               ,column(6,
+                                       numericInput((paste0("amt1_1_", tabNo)),"Maintenance Dose (mg/kg):", min = 0, max = 30, value = controlFlow$currentDR$maintain_dose, step = 1),
+                                       numericInput((paste0("ii1_", tabNo)),"Dosing Interval (h):",min = 1, max = 24,value=controlFlow$currentDR$dosing_interval, step=1)
+                               )
+                             )
+              ),
+              target = paste("Regimen", tabNo-1), 
+              position = "after", 
+              select = TRUE,
+              session = session)
+    
+    rv$keep_track <- rv$keep_track+1
+    #update the selection in the clinical trial regimen selection
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionCT', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
+    updateSelectizeInput(session = session, inputId = 'treatmentSelectionPower', choices = paste0("Regimen ", 1:rv$keep_track), selected = "Regimen 1")
   })
   
   ## All conditional Panel Input here 
@@ -495,9 +572,9 @@ server <- function(input, output, session) {
     tagList(
       column(12,
              fluidRow(
-               numericInput("viralLoad", label = "Initial Virus Number",value = 1e8,min = 1e4,max = 1e12, step = 1e1),
+               numericInput("viralLoad", label = "Initial Virus Number",value = 3e3,min = 1,max = 1e12, step = 1e1),
                # strong(h6(HTML(paste("<br/><br/><br/> ≥")))),
-               numericInput("cellNumber", label = "Initial Cell Number",value = 1e8,min = 1e4,max = 1e12, step = 1e1)
+               numericInput("cellNumber", label = "Initial Cell Number",value = 1e7,min = 1,max = 1e12, step = 1e1)
              ),
              fluidRow(
                numericInput("thresholdVirus", label = "Reference Viral Load", value = 1e5)
@@ -505,6 +582,10 @@ server <- function(input, output, session) {
       )
     )
   })
+  
+  # The listener of the model selection panel.
+  # When the model switch turns true, this will be used to show the selection in the list. 
+  # If there is no model, the list will be empty.
   output$modelSelectPanel <- renderUI({
     presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input$drugNameInput, ]
     if(nrow(presentList)==0){
@@ -610,6 +691,12 @@ server <- function(input, output, session) {
       return()
     }
     
+    # force to show the Regimen tab
+    showTab(inputId = "displayMain", target = "Regimen 1")
+    # modal busy block the main panel
+    show_modal_progress_line(color = "#001158")
+    # show_spinner()
+
     # set up the output tabSetPanel: displayMain
     # and generate the simulation results
     controlFlow$ecSelect <- input$targetEC
@@ -725,7 +812,7 @@ server <- function(input, output, session) {
         return(testDF)
       })
       
-    }else{
+    }else{ #end of if there are more than 1 dosing regimens
       
       if(rv$current_tab>1){
         for (tabNo in 2:rv$current_tab){
@@ -781,12 +868,14 @@ server <- function(input, output, session) {
         })
       }
     }
-
+    update_modal_progress(value = 50 / 100)
+    
     #plot on the summary page
     output$summaryDisplay <- renderUI({NULL})
     summaryDF <- c()
     summaryDoseDF <- c()
     summaryPKDF <- c()
+    update_modal_progress(value = 75 / 100)
     
     for(i in 1:length(resultRecord$result)){
       tempDose <- dosingRegimenTable(input, i)
@@ -819,6 +908,35 @@ server <- function(input, output, session) {
           theme_bw() +
           scale_fill_brewer(palette = "Set2")+
           labs(fill = paste(input$targetEC, "(mg/L)")) +
+          theme(axis.title.x = element_text(face = 'bold', size = 15),
+                axis.title.y = element_text(face = 'bold', size = 15),
+                axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
+                axis.text.y = element_text(face = 'bold', size = 10, color = 'black'),
+                strip.text.x = element_text(face = 'bold', size = 10),legend.position="bottom")
+      })
+    }
+    if(input$pdSelect == "Mechanistic model"){
+      
+      viralAUCTable <- c()
+      for(i in 1:length(resultRecord$result)){
+        if(nrow(resultRecord$result[[(i)]]$virusExtra$AUC)>0){
+          tempDF <- resultRecord$result[[(i)]]$virusExtra$AUC
+          transposeDF <- data.frame(value = c(tempDF$'AUCss,24 (mg*h/L)',tempDF$'AUCss,tau (mg*h/L)'),
+                                    fill = c('AUCss,24','AUCss,tau'))
+          tempDF <- cbind(data.frame(plan = paste0("Regimen ",i)), transposeDF)
+          viralAUCTable <- rbind(viralAUCTable, tempDF)
+        }
+      }
+      
+      output$summaryPlot <- renderPlot({
+        ggplot(viralAUCTable, aes(x = plan, y = value, fill = fill)) +
+          geom_col(width = 0.8, position = position_dodge(0.9)) +
+          labs(x = "Dosing Regimen",
+               y = "Viral Load AUC") +
+          scale_y_log10()+
+          theme_bw() +
+          scale_fill_brewer(palette = "Set2")+
+          # labs(fill = paste(input$targetEC, "(mg/L)")) +
           theme(axis.title.x = element_text(face = 'bold', size = 15),
                 axis.title.y = element_text(face = 'bold', size = 15),
                 axis.text.x = element_text(face = 'bold', size = 10, color = 'black'),
@@ -866,8 +984,159 @@ server <- function(input, output, session) {
           hot_cols(colWidths = c(80, 100, 100, 100, 100))
       })
     }
+    
+    update_modal_progress(value = 100 / 100)
+    # remove busy modal
+    remove_modal_progress()
+    # hide_spinner()
   })
   
+  observeEvent(input$submitCT, {
+    if(input$virusFamilyInput==""){
+      showNotification("Error: Virus Family is missing.", duration = 15, type = "error", session = session)
+      
+      showModal(shiny::modalDialog(title = "Error:",h6("Virus Family needs to be provided."),easyClose = TRUE, size = "l"))
+      #Stop the confirmation
+      return()
+    }
+    if(!(any(is.numeric(c(input$vdss,input$cl))))||any(is.na(c(input$vdss,input$cl)))){
+      
+      showNotification("Error: Volume of Distribution or Clearance is missing.", duration = 15, type = "error", session = session)
+      
+      showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution or Clearance need to be provided."),easyClose = TRUE, size = "l"))
+      #Stop the confirmation
+      return()
+    }
+    
+    if(nrow(controlFlow$ec50Hist) == 0){
+      showNotification("Error: EC50 of the selected drug is missing.", duration = 15, type = "error", session = session)
+      
+      showModal(shiny::modalDialog(title = "Error:",h6("The EC50 needs to be provided."),easyClose = TRUE, size = "l"))
+      #Stop the confirmation
+      return()
+    }
+    
+    if(input$modelSwitch == TRUE && input$modelSelection == ""){
+      showNotification("Error: PK/PD model is missing.", duration = 15, type = "error", session = session)
+      
+      showModal(shiny::modalDialog(title = "Error:",h6("A model needs to be provided."),easyClose = TRUE, size = "l"))
+      #Stop the confirmation
+      return()
+    }
+    
+    
+    hideTab(inputId = "displayMain", target = "Regimen 1")
+    rlt <- c() #rlt to record all estimated results
+    if(!is.null(input$clinicalTrialSelect)){
+      if(input$clinicalTrialSelect == 1){
+        show_modal_progress_line(color = "#001158", text = "Searching sample size")
+        
+        # number <- as.numeric(str_extract(input$treatmentSelectionCT, "\\d+\\.?\\d*"))
+        for(i in 1:length(input$treatmentSelectionCT)){
+          rlt[[i]] <- suppressWarnings(
+            simClinicalTrial(input, output, controlFlow, currentNo = i)
+          )
+        }
+        
+        remove_modal_spinner()
+        output$summaryPanel <- renderUI({
+          tagList(
+            h4("Descriptive statistics"),
+            h5(paste0("Selected endpoint: ", input$endpointCT)),
+            h5(paste0("The simulated control group: ", round(rlt[[1]]$controlMean, digits = 4), "±", round(rlt[[1]]$controlSD, digits = 4))),
+            h5(paste0("The simulated treatment group: ", round(rlt[[1]]$treatmentMean, digits = 4), "±", round(rlt[[1]]$treatmentSD, digits = 4))),
+            h5(paste0("The effect size (Cohen's d): ", round(rlt[[1]]$effectSize$estimate, digits = 4), " (", round(rlt[[1]]$effectSize$conf.int[1], digits = 4), ", ", round(rlt[[1]]$effectSize$conf.int[2], digits = 4), ")")),
+            hr(),
+            h4("Sample size estimation"),
+            h5(paste0("Based on the given ", input$powerCT, "% power and ", input$significanceCT, "% significance level")),
+            h5(paste0("The sample size of control group is ",rlt[[1]]$controlN," and the treatment group is ",rlt[[1]]$treatmentN))
+          )
+        })
+        
+        output$summaryPlot <- renderPlot({viralCTVisualise(rlt[[1]]$simulation, timeLimit = rlt[[1]]$timeLimit)})
+        
+        hide_spinner("myspinner") # Hide spinner
+      }
+      
+      if(input$clinicalTrialSelect == 2){
+        show_modal_progress_line(color = "#001158", text = "Start simulating")
+        
+        meanTable <- c()
+        powerTable <- c()
+        # selectedDose <- length(input$treatmentSelectionPower)
+        for(i in 1:length(input$treatmentSelectionPower)){
+          rlt[[i]] <- suppressWarnings(
+            empiricalPower(input, output, controlFlow, currentNo = i)
+          )
+          meanTable$Control <- c(round(rlt[[1]]$controlMean, digits = 4), round(rlt[[1]]$controlSD, digits = 4))
+          meanTable[[paste0("Treatment", i)]] <- c(round(rlt[[i]]$treatmentMean, digits = 4), round(rlt[[i]]$treatmentSD, digits = 4))
+          
+          powerTable[[paste0("Treatment", i)]] <- c(paste0(round(rlt[[i]]$effectSize$estimate, digits = 4), " (", round(rlt[[i]]$effectSize$conf.int[1], digits = 4), ", ", round(rlt[[i]]$effectSize$conf.int[2], digits = 4), ")"),
+                                                    round(rlt[[i]]$power, digits = 4))
+        }
+        meanTable <- as_tibble(meanTable)
+        row.names(meanTable) <- c("Mean", "SD")
+        powerTable <- as_tibble(powerTable)
+        row.names(powerTable) <- c("Effect Size (Cohen's d)", "Empirical Power")
+        # number <- as.numeric(str_extract(input$treatmentSelectionPower, "\\d+\\.?\\d*"))
+        # rlt <- suppressWarnings(empiricalPower(input, output, controlFlow, currentNo = number))
+        remove_modal_spinner()
+
+        output$summaryPanel <- renderUI({
+          tagList(
+            h4("Descriptive statistics"),
+            h5(paste0("Selected Endpoint: ", input$endpointPower)),
+            # h5(paste0("The simulated control group: ", round(rlt[[1]]$controlMean, digits = 4), "±", round(rlt[[1]]$controlSD, digits = 4))),
+            # h5(paste0("The simulated treatment group: ", round(rlt[[1]]$treatmentMean, digits = 4), "±", round(rlt[[1]]$treatmentSD, digits = 4))),
+            rhandsontable(meanTable,readOnly = TRUE,rowHeaderWidth = 100)%>%
+              hot_cols(colWidths = c(100, 100, 100, 100, 100)),
+            hr(),
+            h4("Power simulation"),
+            # h5(paste0("The effect size (Cohen's d): ", round(rlt[[1]]$effectSize$estimate, digits = 4), " (", round(rlt[[1]]$effectSize$conf.int[1], digits = 4), ", ", round(rlt[[1]]$effectSize$conf.int[2], digits = 4), ")")),
+            h5(paste0("Based on the given ", input$significanceCT, "% significance level")),
+            # h5(paste0("The empirical power is ",rlt[[1]]$power))
+            rhandsontable(powerTable,readOnly = TRUE,rowHeaderWidth = 100)%>%
+              hot_cols(colWidths = c(150, 150, 150, 150, 150))
+          )
+        })
+        
+        output$summaryPlot <- renderPlot({viralCTVisualise(rlt[[1]]$simulation, timeLimit = rlt[[1]]$timeLimit)})
+        
+        hide_spinner("myspinner") # Hide spinner
+      }
+    }else{
+      # It is the same as the sample size estimation;
+      # Accordion ID is not triggered when the user does not click on the accordion item.
+      show_modal_progress_line()
+      for(i in 1:length(input$treatmentSelectionCT)){
+        rlt[[i]] <- suppressWarnings(
+          simClinicalTrial(input, output, controlFlow, currentNo = i)
+        )
+      }
+      remove_modal_spinner()
+      output$summaryPanel <- renderUI({
+        tagList(
+          h4("Descriptive statistics"),
+          h5(paste0("Selected endpoint: ", input$endpointCT)),
+          h5(paste0("The simulated control group: ", round(rlt[[1]]$controlMean, digits = 4), "±", round(rlt[[1]]$controlSD, digits = 4))),
+          h5(paste0("The simulated treatment group: ", round(rlt[[1]]$treatmentMean, digits = 4), "±", round(rlt[[1]]$treatmentSD, digits = 4))),
+          h5(paste0("The effect size (Cohen's d): ", round(rlt[[1]]$effectSize$estimate, digits = 4), " (", round(rlt[[1]]$effectSize$conf.int[1], digits = 4), ", ", round(rlt[[1]]$effectSize$conf.int[2], digits = 4), ")")),
+          hr(),
+          h4("Sample size estimation"),
+          h5(paste0("Based on the given ", input$powerCT, "% power and ", input$significanceCT, "% significance level")),
+          h5(paste0("The sample size of control group is ",rlt[[1]]$controlN," and the treatment group is ",rlt[[1]]$treatmentN))
+        )
+      })
+      
+      output$summaryPlot <- renderPlot({viralCTVisualise(rlt[[1]]$simulation, timeLimit = rlt[[1]]$timeLimit)})
+      
+      hide_spinner("myspinner") # Hide spinner
+    }
+    
+    
+  })
+  
+  # This one is for the dynamic loading dose in PKPD Simulation
   observeEvent(eventExpr = {
     buttons <- paste0("doseControl_",1:rv$keep_track)
     list_of_buttons = NULL
@@ -876,7 +1145,9 @@ server <- function(input, output, session) {
     }
     list_of_buttons
   }, {
+
     selectTab <- as.numeric(readr::parse_number(input$dosePanel))
+
     if(!input[[paste0("doseControl_", selectTab)]]){
       # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
       output[[paste0("ld_", selectTab)]] <- renderUI({
@@ -935,11 +1206,11 @@ server <- function(input, output, session) {
           choiceList <- median(ecParameter$standard_value)
           # choiceList <- exp(mean(log(ecParameter$standard_value)))
           
-          ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90
+          ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3*(90/(100-90))^(sqrt(1)) # now is output EC90, with the unit mg
           #sanity check
           for(i in 1:nrow(ecParameter)){
             if(grepl("ug", ecParameter[i,]$standard_units)){
-              ecParameter[i,]$value <- ecParameter[i,]$standard_value
+              ecParameter[i,]$value <- ecParameter[i,]$standard_value/1e3 # with the unit mg
             }
           }
           tempRange <- c()
@@ -986,7 +1257,7 @@ server <- function(input, output, session) {
         updateNumericInput(session, inputId = "vdss",value = as.numeric(mod_params$theta[["tv.Vc"]])) #volume of distribution
       }
     }
-  })
+  }, ignoreInit = TRUE)
   
   observeEvent(input$modelSelection, {
     if(input$modelSwitch==FALSE){
@@ -1010,7 +1281,7 @@ server <- function(input, output, session) {
     }
     # print(input$modelSelection)
 
-  })
+  }, ignoreInit = TRUE)
   
   observeEvent(input$logControl,{
     
@@ -1024,7 +1295,7 @@ server <- function(input, output, session) {
       })
     }
     
-  })
+  }, ignoreInit = TRUE)
   
   session$onSessionEnded(function() {
     dbDisconnect(pppDB)
