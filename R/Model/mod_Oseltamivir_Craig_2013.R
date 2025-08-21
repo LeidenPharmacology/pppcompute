@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Craig", # last name of the first author
   year = "2008", # year of publication
   DOI = "https://doi.org/10.1177/0091270008320317",
-  journal = "Journal of clinical pharmacology" # write in full
+  journal = "Journal of clinical pharmacology", # write in full
+  description = "Developed using data from obese and non-obese adult volunteers following oral administration. One-compartment models for the parent and the active metabolite, linked with a metabolism compartment, and first-order absorption and elimination, incorporating CrCl as covariate, and interindividual variability on F, Ka, CL_parent, V_parent, Km and V_metabolite."
 )
 
 mod_settings <- list(
@@ -24,6 +25,27 @@ mod_settings <- list(
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
 
+mod_unit <- list(
+  tv.PCLM.OP = "L/h",
+  tv.PCLU.OP = "L/h",
+  tv.PV1.OP = "L",
+  tv.KA.OP = "1/h",
+  tv.FX.OP = "",
+  tv.PQ2.OP = "L/h",
+  tv.PV2.OP = "L",
+  tv.KPMO.OP = "1/h",
+  tv.MCL.OC  = "L/h",
+  tv.V1.OC   = "L",
+  tv.Q2.OC   = "L/h",
+  tv.V2.OC   = "L",
+  tv.Q3.OC   = "L/h",
+  tv.V3.OC   = "L",
+  tv.PBC.PCLU= "",
+  tv.PBC.MCL = "",
+  tv.PBC.MV1 = "",
+  tv.fu = ""
+)
+
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -35,7 +57,7 @@ mod_params <- list(
     tv.FX.OP = 0.215, # bioavailability
     tv.PQ2.OP = 71.3, # distribution clearance of oseltamivir phosphate (L/h)
     tv.PV2.OP = 225, # volume of distribution of oseltamivir phosphate (L)
-    tv.KPMO.OP = 1.76 , # P-M conversionrate
+    tv.KPMO.OP = 1.76 , # P-M conversion rate
     tv.MCL.OC  = 21.5,  # total elimination clearance of oseltamivir carboxylate (L/h)
     tv.V1.OC   = 12.4,  # volume of distribution of oseltamivir carboxylate (L)
     tv.Q2.OC   = 1.63,  # distribution clearance of oseltamivir carboxylate (L/h)
@@ -101,6 +123,9 @@ mod <- rxode({
   ## Define output
   DV.OP   <-  P.cen/PV1 * (1 + prop.sd.OP)
   DV.OC   <-  M.cen/MV1 * (1 + prop.sd.OC)
+  
+  # 0801: for C_centr 
+  C_centr <- M.cen/MV1*fu
 })
 
 

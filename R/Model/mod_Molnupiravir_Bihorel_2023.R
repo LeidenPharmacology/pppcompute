@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Bihorel",
   year = "2023", 
   DOI = "https://doi.org/10.1002/psp4.13031",
-  journal = "CPT: Pharmacometrics & Systems Pharmacology" 
+  journal = "CPT: Pharmacometrics & Systems Pharmacology" ,
+  description = "Developed using data from adults with COVID-19 following oral administration. One‑compartment model with first-order elimination, incorporating dose, ventilation status and BSA as covariates, and interindividual variability on CL."
 )
 
 mod_settings <- list(
@@ -22,6 +23,18 @@ mod_settings <- list(
   ),
   type_output = "Total", 
   fu = 1 
+)
+
+mod_unit <- list(
+  tv.f = "", # fixed to 1 so all parameters are apparent
+  tv.ka = "1/h",
+  tv.MTT = "h",
+  tv.NN = "", 
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q = "L/h",
+  tv.Vp = "L",
+  tv.fu = ""
 )
 
 ## Model parameters

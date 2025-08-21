@@ -4,12 +4,13 @@ mod_meta <- list(
   is.prodrug = FALSE, #if the model is built for prodrug or not 
   n.cmt = 3, # number of compartments
   is.covariate = TRUE, # FALSE = no covariate;
-  population = "Lung transplant recipients", # patient population
-  route = c("IV - LD", "Oral - MD"), # IV as loading dose + oral as maintenance dose 
+  population = "Lung transplant recipients and healthy volunteers", # patient population
+  route = c("IV and oral"), # IV as loading dose + oral as maintenance dose 
   author = "Milliken", # last name of the first author
   year = "2019", # year of publication
   DOI = "https://doi.org/10.1093/jac/dky466",
-  journal = "Journal of Antimicrobial Chemotherapy" # write in full
+  journal = "Journal of Antimicrobial Chemotherapy", # write in full
+  description = "Developed using data from lung transplant recipients and healthy volunteers following combined IV and oral administration. Three-compartment model with first-order absorption and elimination, incorporating CrCl and being a lung transplant recipient as covariates, and interindividual variability on Ka, CL, Vc and both distribution clearances."
 )
 
 mod_settings <- list(
@@ -27,6 +28,18 @@ mod_settings <- list(
   ),
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.f = "",
+  tv.ka = "1/h",
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Vp1 = "L",
+  tv.Vp2 = "L",
+  tv.CLd1 = "L/h",
+  tv.CLd2 = "L/h",
+  tv.fu = ""
 )
 
 ## Model parameters

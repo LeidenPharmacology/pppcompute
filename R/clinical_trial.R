@@ -89,15 +89,15 @@ simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ec50, N, o
 
 # Main function to start the clinical trial simulation for sample size 
 simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
-  # Treatment Group
   dose <- c()
   tempNo <- currentNo
-  dose$ld <- input$bw*input[[paste0("init1_1_", tempNo)]]#loading dose
-  dose$md <- input$bw*input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
   
-  tempD1 <- input[[paste0("D1_", tempNo)]]+input[[paste0("Delay1_", tempNo)]] # increase the whole duration, to coop the delay window
-  tempII <- input[[paste0("ii1_", tempNo)]]
-  tempDelay <- input[[paste0("Delay1_", tempNo)]]
+  dose$ld <- controlFlow$treatmentRecord[[tempNo]]$ld
+  dose$md <- controlFlow$treatmentRecord[[tempNo]]$md
+  
+  tempD1 <- controlFlow$treatmentRecord[[tempNo]]$duration
+  tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
+  tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
   dose$D1 <- max(tempD1,floor(tempII/24))
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
@@ -106,20 +106,80 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   
   # Control Group
   doseControl <- dose
-  doseControl$ld <- 0
-  doseControl$md <- 0
+  if(input$controlSelectionCT == "No Treatment"){
+    doseControl$ld <- 0
+    doseControl$md <- 0
+  }else{
+    conNo <- as.numeric(readr::parse_number(input$controlSelectionCT))
+    doseControl$ld <- controlFlow$treatmentRecord[[conNo]]$ld
+    doseControl$md <- controlFlow$treatmentRecord[[conNo]]$md
+    
+    tempD1 <- controlFlow$treatmentRecord[[conNo]]$duration
+    tempII <- controlFlow$treatmentRecord[[conNo]]$interval
+    tempDelay <- controlFlow$treatmentRecord[[conNo]]$Delay
+    
+    doseControl$D1 <- max(tempD1,floor(tempII/24))
+    doseControl$nbr1 <- floor((tempD1*24)%/%tempII)
+    doseControl$ii1 <- tempII
+    doseControl$Delay1 <- tempDelay
+  }
+
+  # We need the drug selection based on the input$drugControl_no from the dosing UI
+  drugNo <- controlFlow$treatmentRecord[[tempNo]]$drugSelect
   
-  fu <- 1-input$proteinBinding/100 #free fragment
-  FBio <- input$FBio/100
-  Vd <- input$vdss* (input$bw/70)     # L; only for DrugBank and also times kg or not
-  CL <- input$cl  * (input$bw/70)^0.75   # L/hr
-  a <- controlFlow$queryTable
-  MW <- a[a$Name==input$drugNameInput,]$full_MW[1]
-  tempEC50 <- as.numeric(controlFlow$ecHist$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
-  EC90 <- median(as.numeric(controlFlow$ecHist$value))
+  fu <- controlFlow$drugRecord[[drugNo]]$fu #free fragment
+  FBio <- controlFlow$drugRecord[[drugNo]]$FBio
+  Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
+  CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
+  
+  if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
+    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+  }
+  # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
+  tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  # EC50 <- exp(mean(log(tempEC50)))
   EC50 <- median(tempEC50)
-  ecMin <- as.numeric(controlFlow$ecRecord[1,]$from)
-  ecMax <- as.numeric(controlFlow$ecRecord[1,]$to)
+  # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
+  # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
+  # 
+  # if(input$targetEC == 'EC50'){
+  #   ecMin <- ecMin/(90/(100-90))^(sqrt(1))
+  #   ecMax <- ecMax/(90/(100-90))^(sqrt(1))
+  # }
+  
+  # Control Group Dose
+  if(input$controlSelectionCT == "No Treatment"){
+    fuCon <- fu
+    FBioCon <- FBio
+    VdCon <- Vd
+    CLCon <- CL
+    EC50Con <- EC50
+  }else{
+    conNo <- as.numeric(readr::parse_number(input$controlSelectionCT))
+    drugConNo <- controlFlow$treatmentRecord[[conNo]]$drugSelect
+    
+    fuCon <- controlFlow$drugRecord[[drugConNo]]$fu #free fragment
+    FBioCon <- controlFlow$drugRecord[[drugConNo]]$FBio
+    VdCon <- controlFlow$drugRecord[[drugConNo]]$Vd    # L; only for DrugBank and also times kg or not
+    CLCon <- controlFlow$drugRecord[[drugConNo]]$CL   # L/hr
+    
+    if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == TRUE){
+      VdCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+      CLCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+    }
+    # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugConNo]]$drug,]$full_MW[1]
+    tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+    # EC50 <- exp(mean(log(tempEC50)))
+    EC50Con <- median(tempEC50Con)
+    # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
+    # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
+    # 
+    # if(input$targetEC == 'EC50'){
+    #   ecMinCon <- ecMinCon/(90/(100-90))^(sqrt(1))
+    #   ecMaxCon <- ecMaxCon/(90/(100-90))^(sqrt(1))
+    # }
+  }
   
   nProportion <- input$controlGroupCT/input$treatmentGroupCT #input the ratio between control and treatment group
   power <- input$powerCT/100.0
@@ -148,7 +208,7 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       rxSetSeed(i)
       
       controlGroup <- suppressWarnings(
-        simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, N) 
+        simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, N) 
       )
       treatmentGroup <- suppressWarnings(
         simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, N/nProportion)
@@ -159,14 +219,14 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       if(input$endpointCT == "AVL"){
         vg1 <- (controlGroup[controlGroup$time==dose$D1,]$V) #control group
         vg2 <- (treatmentGroup[treatmentGroup$time==dose$D1,]$V) #treatment group
-        vg1 <- log10(vg1)
-        vg2 <- log10(vg2)
+        vg1 <- log10(vg1+1e-7)
+        vg2 <- log10(vg2+1e-7)
       }
       if(input$endpointCT == "AUC"){
         vg1 <- (controlGroup[controlGroup$time==dose$D1,]$auc)-(controlGroup[controlGroup$time==dose$Delay1,]$auc) #control group
         vg2 <- (treatmentGroup[treatmentGroup$time==dose$D1,]$auc)-(treatmentGroup[treatmentGroup$time==dose$Delay1,]$auc) #treatment group
-        vg1 <- log10(vg1)
-        vg2 <- log10(vg2)
+        vg1 <- log10(vg1+1e-7)
+        vg2 <- log10(vg2+1e-7)
       }
       com <- switch(input$testSelectionCT,
                     "t" = t.test(vg1, vg2, alternative = "greater"),
@@ -176,9 +236,27 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
         simRecord[i] <- 1
       } 
     }
+    
+    tempControl <- controlGroup %>%
+      group_by(time) %>% # Calculate everything per time
+      summarize(
+        qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      )
+    controlGroupRec <- rbind(controlGroupRec, tempControl)
+    tempTreatment <- treatmentGroup %>%
+      group_by(time) %>% # Calculate everything per time
+      summarize(
+        qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      )
+    treatmentGroupRec <- rbind(treatmentGroupRec, tempTreatment)
+    
     if(N==50){
-      controlGroupRec <- controlGroup
-      treatmentGroupRec <- treatmentGroup
+      # controlGroupRec <- controlGroup
+      # treatmentGroupRec <- treatmentGroup
       vg11 <- na.omit(vg1)
       vg22 <- na.omit(vg2)
       simRec <- cohen.d(vg22, vg11, pooled = TRUE, hedges.correction = FALSE) #comparing the treatment (vg2) to the control group (vg1)
@@ -215,42 +293,58 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       break
     }
   }
-  
-  time_points <- unique(controlGroupRec$time)
-  quantile_control <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA, init = -1)
-  quantile_treatment <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA, init = 0)
-  for(i in 1:length(time_points)){
-    time_i <- time_points[i]
-    sim_time <- controlGroupRec[controlGroupRec$time==time_i,] %>% na.omit
-    qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
-    if(qt[1]< 20){# 20 is the LOD of qPCR
-      qt[1] <- 20
-    }
-    if(qt[2]< 20){
-      qt[2] <- 20
-    }
-    if(qt[3]< 20){
-      qt[3] <- 20
-    }
-    quantile_control[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-    sim_time <- treatmentGroupRec[treatmentGroupRec$time==time_i,] %>% na.omit
-    qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
-    if(qt[1]< 20){
-      qt[1] <- 20
-    }
-    if(qt[2]< 20){
-      qt[2] <- 20
-    }
-    if(qt[3]< 20){
-      qt[3] <- 20
-    }
-    quantile_treatment[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-  }
-  simulationResult <- rbind(quantile_control, quantile_treatment)
-  simulationResult$Time <- simulationResult$Time
-  simulationResult$init <- as.factor(simulationResult$init)
+
+  z_value <- qnorm(p = 0.975)
+  vpc_control <- controlGroupRec %>% group_by(time) %>%
+    summarize(
+      N_50 = n(),
+      mean_50 = mean(qt_50, na.rm = TRUE),
+      sd_50 = sd(qt_50, na.rm = TRUE),
+      se_50 = sd_50 / sqrt(N_50),
+      ci_lower_50 = mean_50 - z_value * se_50,
+      ci_upper_50 = mean_50 + z_value * se_50,
+      
+      N_25 = n(),
+      mean_25 = mean(qt_025, na.rm = TRUE),
+      sd_25 = sd(qt_025, na.rm = TRUE),
+      se_25 = sd_25 / sqrt(N_25),
+      ci_lower_25 = mean_25 - z_value * se_25,
+      ci_upper_25 = mean_25 + z_value * se_25,
+      
+      N_75 = n(),
+      mean_75 = mean(qt_975, na.rm = TRUE),
+      sd_75 = sd(qt_975, na.rm = TRUE),
+      se_75 = sd_75 / sqrt(N_75),
+      ci_lower_75 = mean_75 - z_value * se_75,
+      ci_upper_75 = mean_75 + z_value * se_75,
+      
+      init = -1
+    )
+  vpc_treatment <- treatmentGroupRec %>% group_by(time) %>%
+    summarize(
+      N_50 = n(),
+      mean_50 = mean(qt_50, na.rm = TRUE),
+      sd_50 = sd(qt_50, na.rm = TRUE),
+      se_50 = sd_50 / sqrt(N_50),
+      ci_lower_50 = mean_50 - z_value * se_50,
+      ci_upper_50 = mean_50 + z_value * se_50,
+      
+      N_25 = n(),
+      mean_25 = mean(qt_025, na.rm = TRUE),
+      sd_25 = sd(qt_025, na.rm = TRUE),
+      se_25 = sd_25 / sqrt(N_25),
+      ci_lower_25 = mean_25 - z_value * se_25,
+      ci_upper_25 = mean_25 + z_value * se_25,
+      
+      N_75 = n(),
+      mean_75 = mean(qt_975, na.rm = TRUE),
+      sd_75 = sd(qt_975, na.rm = TRUE),
+      se_75 = sd_75 / sqrt(N_75),
+      ci_lower_75 = mean_75 - z_value * se_75,
+      ci_upper_75 = mean_75 + z_value * se_75,
+      
+      init = currentNo
+    )
   
   result <- c()
   result$controlN <- ceiling(N)
@@ -261,7 +355,9 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   result$controlSD <- controlSDRec
   result$treatmentSD <- treatmentSDRec
   result$timeLimit <- tempD1
-  result$simulation <- simulationResult
+  # result$simulation <- simulationResult
+  # result$quantile_treatment <- quantile_treatment
+  result$vpc_treatment <- rbind(vpc_control, vpc_treatment)
   return(result)
 }
 
@@ -270,12 +366,13 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   # Treatment Group
   dose <- c()
   tempNo <- currentNo
-  dose$ld <- input$bw*input[[paste0("init1_1_", tempNo)]]#loading dose
-  dose$md <- input$bw*input[[paste0("amt1_1_", tempNo)]]  # mg #maintenance dose
   
-  tempD1 <- input[[paste0("D1_", tempNo)]]+input[[paste0("Delay1_", tempNo)]]
-  tempII <- input[[paste0("ii1_", tempNo)]]
-  tempDelay <- input[[paste0("Delay1_", tempNo)]]
+  dose$ld <- controlFlow$treatmentRecord[[tempNo]]$ld
+  dose$md <- controlFlow$treatmentRecord[[tempNo]]$md
+  
+  tempD1 <- controlFlow$treatmentRecord[[tempNo]]$duration
+  tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
+  tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
   dose$D1 <- max(tempD1,floor(tempII/24))
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
@@ -284,20 +381,80 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   
   # Control Group
   doseControl <- dose
-  doseControl$ld <- 0
-  doseControl$md <- 0
+  if(input$controlSelectionPower == "No Treatment"){
+    doseControl$ld <- 0
+    doseControl$md <- 0
+  }else{
+    conNo <- as.numeric(readr::parse_number(input$controlSelectionPower))
+    doseControl$ld <- controlFlow$treatmentRecord[[conNo]]$ld
+    doseControl$md <- controlFlow$treatmentRecord[[conNo]]$md
+    
+    tempD1 <- controlFlow$treatmentRecord[[conNo]]$duration
+    tempII <- controlFlow$treatmentRecord[[conNo]]$interval
+    tempDelay <- controlFlow$treatmentRecord[[conNo]]$Delay
+    
+    doseControl$D1 <- max(tempD1,floor(tempII/24))
+    doseControl$nbr1 <- floor((tempD1*24)%/%tempII)
+    doseControl$ii1 <- tempII
+    doseControl$Delay1 <- tempDelay
+  }
   
-  fu <- 1-input$proteinBinding/100 #free fragment
-  FBio <- input$FBio/100
-  Vd <- input$vdss* (input$bw/70)     # L; only for DrugBank and also times kg or not
-  CL <- input$cl  * (input$bw/70)^0.75   # L/hr
-  a <- controlFlow$queryTable
-  MW <- a[a$Name==input$drugNameInput,]$full_MW[1]
-  tempEC50 <- as.numeric(controlFlow$ecHist$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
-  EC90 <- median(as.numeric(controlFlow$ecHist$value))
+  # We need the drug selection based on the input$drugControl_no from the dosing UI
+  drugNo <- controlFlow$treatmentRecord[[tempNo]]$drugSelect
+  
+  fu <- controlFlow$drugRecord[[drugNo]]$fu #free fragment
+  FBio <- controlFlow$drugRecord[[drugNo]]$FBio
+  Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
+  CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
+  
+  if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
+    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+  }
+  # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
+  tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  # EC50 <- exp(mean(log(tempEC50)))
   EC50 <- median(tempEC50)
-  ecMin <- as.numeric(controlFlow$ecRecord[1,]$from)
-  ecMax <- as.numeric(controlFlow$ecRecord[1,]$to)
+  # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
+  # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
+  # 
+  # if(input$targetEC == 'EC50'){
+  #   ecMin <- ecMin/(90/(100-90))^(sqrt(1))
+  #   ecMax <- ecMax/(90/(100-90))^(sqrt(1))
+  # }
+  
+  # Control Group Dose
+  if(input$controlSelectionPower == "No Treatment"){
+    fuCon <- fu
+    FBioCon <- FBio
+    VdCon <- Vd
+    CLCon <- CL
+    EC50Con <- EC50
+  }else{
+    conNo <- as.numeric(readr::parse_number(input$controlSelectionPower))
+    drugConNo <- controlFlow$treatmentRecord[[conNo]]$drugSelect
+    
+    fuCon <- controlFlow$drugRecord[[drugConNo]]$fu #free fragment
+    FBioCon <- controlFlow$drugRecord[[drugConNo]]$FBio
+    VdCon <- controlFlow$drugRecord[[drugConNo]]$Vd    # L; only for DrugBank and also times kg or not
+    CLCon <- controlFlow$drugRecord[[drugConNo]]$CL   # L/hr
+    
+    if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == TRUE){
+      VdCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+      CLCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+    }
+    # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugConNo]]$drug,]$full_MW[1]
+    tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+    # EC50 <- exp(mean(log(tempEC50)))
+    EC50Con <- median(tempEC50Con)
+    # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
+    # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
+    # 
+    # if(input$targetEC == 'EC50'){
+    #   ecMinCon <- ecMinCon/(90/(100-90))^(sqrt(1))
+    #   ecMaxCon <- ecMaxCon/(90/(100-90))^(sqrt(1))
+    # }
+  }
   
   # nProportion <- input$controlGroupCT/input$treatmentGroupCT #input the ratio between control and treatment group
   prop <- 0.1   #initial power set to 0.1
@@ -306,19 +463,62 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   newN <- 100 #initial new sample number 
   nSim <- input$tolPower #initial simulation times. The tolerance is 1/nSim
 
+  controlRec <- c()
+  treatmentRec <- c()
   simRecord <- rep(0,nSim)
   for(i in 1:nSim){
-    update_modal_progress(i/nSim, text = paste0("Simulation epoch: ",i,"/",nSim))
+    update_modal_progress(i/nSim, text = paste0("Simulation round: ",i,"/",nSim))
     set.seed(i)
     rxSetSeed(i)
-    
+    req(input$virusFamilyInput)
     controlGroup <- suppressWarnings(
-      simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$controlGroupPower)
+      # ifelse(input$virusFamilyInput == "Coronaviridae",
+             simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, input$controlGroupPower)
+             # ,simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+             # )
+      # switch(input$virusFamilyInput,
+      #        "Coronaviridae" = simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$controlGroupPower)
+      #        ,"default" = simulateTCLModel(dose = doseControl,
+      #                              vd = VdCon,
+      #                              cl = CLCon,
+      #                              fu = fuCon,
+      #                              FBio = FBioCon,
+      #                              ec50 = EC50Con,
+      #                              # omegaList = controlFlow$omega[[drugNo]],
+      #                              T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1))
     )
-
+    print(head(controlGroup))
+    tempControl <- controlGroup %>%
+      group_by(time) %>% # Calculate everything per time
+      summarize(
+        qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      )
+    controlRec <- rbind(controlRec, tempControl)
     treatmentGroup <- suppressWarnings(
-      simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
+      # ifelse(input$virusFamilyInput == "Coronaviridae",
+             simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
+             # ,simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu, FBio = FBio,ec50 = EC50,T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1))
+      # switch(input$virusFamilyInput,
+      #        "Coronaviridae" = simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
+      #        ,"default" = simulateTCLModel(dose = dose,
+      #                                     vd = Vd,
+      #                                     cl = CL,
+      #                                     fu = fu,
+      #                                     FBio = FBio,
+      #                                     ec50 = EC50,
+      #                                     # omegaList = controlFlow$omega[[drugNo]],
+      #                                     T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1))
     )
+    tempTreatment <- treatmentGroup %>%
+      group_by(time) %>% # Calculate everything per time
+      summarize(
+        qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      )
+    treatmentRec <- rbind(treatmentRec, tempTreatment)
     
     vg1 <- c()
     vg2 <- c()
@@ -344,42 +544,77 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   }
   prop <- sum(simRecord)/nSim # represent the detection power
   
-  time_points <- unique(controlGroup$time)
-  quantile_control <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA, init = -1)
-  quantile_treatment <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA, init = 0)
-  for(i in 1:length(time_points)){
-    time_i <- time_points[i]
-    sim_timeC <- controlGroup[controlGroup$time==time_i,] %>% na.omit
-    qt <- quantile(sim_timeC$V, prob = c(.025, .5, .975))
-    if(qt[1]< 20){ # 20 is the LOD of qPCR
-      qt[1] <- 20
-    }
-    if(qt[2]< 20){
-      qt[2] <- 20
-    }
-    if(qt[3]< 20){
-      qt[3] <- 20
-    }
-    quantile_control[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-    sim_time <- treatmentGroup[treatmentGroup$time==time_i,] %>% na.omit
-    qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
-    if(qt[1]< 20){
-      qt[1] <- 20
-    }
-    if(qt[2]< 20){
-      qt[2] <- 20
-    }
-    if(qt[3]< 20){
-      qt[3] <- 20
-    }
-    quantile_treatment[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-  }
+  z_value <- qnorm(p = 0.975)
+  vpc_control <- controlRec %>% group_by(time) %>%
+    summarize(
+      N_50 = n(),
+      mean_50 = mean(qt_50, na.rm = TRUE),
+      sd_50 = sd(qt_50, na.rm = TRUE),
+      se_50 = sd_50 / sqrt(N_50),
+      ci_lower_50 = mean_50 - z_value * se_50,
+      ci_upper_50 = mean_50 + z_value * se_50,
+      
+      N_25 = n(),
+      mean_25 = mean(qt_025, na.rm = TRUE),
+      sd_25 = sd(qt_025, na.rm = TRUE),
+      se_25 = sd_25 / sqrt(N_25),
+      ci_lower_25 = mean_25 - z_value * se_25,
+      ci_upper_25 = mean_25 + z_value * se_25,
+      
+      N_75 = n(),
+      mean_75 = mean(qt_975, na.rm = TRUE),
+      sd_75 = sd(qt_975, na.rm = TRUE),
+      se_75 = sd_75 / sqrt(N_75),
+      ci_lower_75 = mean_75 - z_value * se_75,
+      ci_upper_75 = mean_75 + z_value * se_75,
+      
+      init = "Control"
+    )
+  vpc_treatment <- treatmentRec %>% group_by(time) %>%
+    summarize(
+      N_50 = n(),
+      mean_50 = mean(qt_50, na.rm = TRUE),
+      sd_50 = sd(qt_50, na.rm = TRUE),
+      se_50 = sd_50 / sqrt(N_50),
+      ci_lower_50 = mean_50 - z_value * se_50,
+      ci_upper_50 = mean_50 + z_value * se_50,
+      
+      N_25 = n(),
+      mean_25 = mean(qt_025, na.rm = TRUE),
+      sd_25 = sd(qt_025, na.rm = TRUE),
+      se_25 = sd_25 / sqrt(N_25),
+      ci_lower_25 = mean_25 - z_value * se_25,
+      ci_upper_25 = mean_25 + z_value * se_25,
+      
+      N_75 = n(),
+      mean_75 = mean(qt_975, na.rm = TRUE),
+      sd_75 = sd(qt_975, na.rm = TRUE),
+      se_75 = sd_75 / sqrt(N_75),
+      ci_lower_75 = mean_75 - z_value * se_75,
+      ci_upper_75 = mean_75 + z_value * se_75,
+      
+      init = paste("Treatment",currentNo)
+    )
+  quantile_control <- controlGroup %>%
+    group_by(time) %>% # Calculate everything per time
+    summarize(
+      qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+    ) # 97.5 percentile
+  quantile_treatment <- treatmentGroup %>%
+    group_by(time) %>% # Calculate everything per time
+    summarize(
+      qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+    ) # 97.5 percentile
+  quantile_control <- cbind(quantile_control, data.frame(init = -1))
+  quantile_treatment <- cbind(quantile_treatment, data.frame(init = currentNo))
   simulationResult <- rbind(quantile_control, quantile_treatment)
   simulationResult$Time <- simulationResult$Time
-  simulationResult$init <- as.factor(simulationResult$init)
-  
+  # simulationResult$init <- as.factor(simulationResult$init)
+
   vg22 <- na.omit(vg2)
   vg11 <- na.omit(vg1)
   simRec <- cohen.d(vg22, vg11, pooled = TRUE, hedges.correction = FALSE)#comparing the treatment (vg2) to the control group (vg1)
@@ -389,7 +624,7 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   treatmentSDRec <- sd(vg2, na.rm = TRUE)
   
   result <- c()
-  result$power <- prop
+  result$power <- prop*100.0 #change the prop to percentage
   result$effectSize <- simRec
   result$controlMean <- controlMeanRec
   result$treatmentMean <- treatmentMeanRec
@@ -397,5 +632,8 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   result$treatmentSD <- treatmentSDRec
   result$timeLimit <- tempD1
   result$simulation <- simulationResult
+  result$quantile_treatment <- quantile_treatment
+  # result$vpc_control <- vpc_control
+  result$vpc_treatment <- rbind(vpc_control, vpc_treatment)
   return(result)
 }

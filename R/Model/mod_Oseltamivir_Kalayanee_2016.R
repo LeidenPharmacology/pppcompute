@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Kalayanee", # last name of the first author
   year = "2016", # year of publication
   DOI = "https://bpspubs.onlinelibrary.wiley.com/doi/10.1111/bcp.12892",
-  journal = "British journal of clinical pharmacology" # write in full
+  journal = "British journal of clinical pharmacology", # write in full
+  description = "Developed using data from adults and children with influenza and healthy subjects following oral administration. Two‑compartment model for the parent and one-compartment model for the active metabolite with first-order absorption, conversion and elimination, incorporating body weight, CrCl and age as covariates, and interindividual variability on all structural model parameters."
 )
 
 mod_settings <- list(
@@ -22,6 +23,19 @@ mod_settings <- list(
   ), # if mod_meta$is.covariate = FALSE
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+
+  tv.f.OS = "",
+  tv.ka.OS = "1/h",
+  tv.CL.OS = "L/h",
+  tv.V.OS = "L",
+  tv.km = "1/h",
+  tv.CL.OC = "L/h",
+  tv.V2.OC = "L",
+  tv.CLCR = "L/h",
+  tv.fu = ""
 )
 
 ## Model parameters
@@ -86,6 +100,9 @@ mod <- rxode({
   ## Define output
   dv.os ~ centr.os/V.os + add.sd.os
   dv.oc ~ centr.oc/V.oc + add.sd.oc
+  
+  # 0801: for C_centr
+  C_centr <- centr.oc/V.oc
 })
 
 

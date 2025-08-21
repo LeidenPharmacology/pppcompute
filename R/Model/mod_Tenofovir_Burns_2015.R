@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Burns", # last name of the first author
   year = "2015", # year of publication
   DOI = "https://doi.org/10.1093/jac/dky466",
-  journal = "Journal of Antimicrobial Chemotherapy" # write in full
+  journal = "Journal of Antimicrobial Chemotherapy", # write in full
+  description = "Developed using data from healthy women following oral administration. Two‑compartment model for the parent and one-compartment model for the active metabolite, with first-order absorption including lag time and first-order conversion and elimination, incorporating body weight as covariates, and interindividual variability on Ka, Vc_parent, CL_parent and conversion rate."
 )
 
 mod_settings <- list(
@@ -27,6 +28,19 @@ mod_settings <- list(
   ),
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.k23 = "1/h",
+  tv.k32 = "1/h",
+  tv.k20 = "1/h",
+  tv.k24 = "1/h",
+  tv.k40 = "1/h",
+  tv.f = "",
+  tv.Vc = "L",
+  tv.ka = "1/h",
+  tv.tlag = "h",
+  tv.fu = ""
 )
 
 ## Model parameters

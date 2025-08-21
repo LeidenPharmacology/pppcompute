@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Hiroki", # last name of the first author
   year = "2019", # year of publication
   DOI = "DOI: 10.1016/j.xphs.2018.12.005",
-  journal = "Journal of pharmaceutical sciences" # write in full
+  journal = "Journal of pharmaceutical sciences", # write in full
+  description = "Developed using data from adults and adolescents with influenza and healthy subjects following oral administration. Two‑compartment model with first-order absorption including lag time and first-order elimination, incorporating body weight, race, ALT, gender and food status as covariates, and interindividual variability on CL, Vc, Vp and Ka."
 )
 
 mod_settings <- list(
@@ -22,6 +23,25 @@ mod_settings <- list(
   ), # if mod_meta$is.covariate = FALSE
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q  = "L/h",
+  tv.Vp  = "L",
+  tv.ka  = "1/h",
+  tv.alag = "h",
+  tv.BW.CL  = "L/h",
+  tv.BW.Vc  = "L",
+  tv.BW.Q   = "L/h",
+  tv.BW.Vp  = "L",
+  tv.RACE.CL= "L/h",
+  tv.RACE.Vc= "L",
+  tv.ALT.CL = "L/h",
+  tv.GENDER.ka= "1/h",
+  tv.FOOD.F = "",
+  tv.fu = ""
 )
 
 ## Model parameters
@@ -78,6 +98,8 @@ mod <- rxode({
     
   ## Define output
   DV ~ centr/Vc + add.sd
+  
+  C_centr <- centr/Vc
 })
 
 

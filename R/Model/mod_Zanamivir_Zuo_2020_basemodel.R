@@ -4,12 +4,13 @@ mod_meta <- list(
   is.prodrug = FALSE,
   n.cmt = 2, 
   is.covariate = FALSE, # unclear how some covariates are parameterized so we go for just the base model
-  population = "Healthy adults + hospitalized adult and pediatric subjects with influenza", 
+  population = "Healthy adults and hospitalized adult and pediatric subjects with influenza", 
   route = "IV", 
   author = "Zuo",
   year = "2020", 
   DOI = "https://doi.org/10.1111/cts.12697",
-  journal = "Clinical and Translational Science" 
+  journal = "Clinical and Translational Science",
+  description = "Developed using data from Healthy adults and hospitalized adult and pediatric subjects with influenza following intravenous administration. Two-compartment model with first-order elimination, and interindividual variability on CL and Vc. Covariate relationships could not be reliably extracted from the publication."
 )
 
 mod_settings <- list(
@@ -18,6 +19,14 @@ mod_settings <- list(
   covariate = list(),
   type_output = "Total", 
   fu = 1 
+)
+
+mod_unit <- list(
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q = "L/h",
+  tv.Vp = "L",
+  tv.fu = ""
 )
 
 ## Model parameters

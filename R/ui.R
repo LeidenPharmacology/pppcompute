@@ -24,11 +24,11 @@ library(cowplot)
 library(pracma)
 
 # Extra files for the 
-if(!interactive()){
+# if(!interactive()){
   source("clinical_trial.R")
   source("viral_dynamics.R")
   source("rxode_module.R")
-}
+# }
 
 # 06-27: Maybe to retire code for the header modification when half-fold or fully open
 css <- c(
@@ -93,7 +93,8 @@ ui <- dashboardPage(
   # The setting of the header on the top of sidebar
   # Right now it shows the "PPP Platform Demo"
   title = "PPP Platform Demo",
-  help = NULL, dark = NULL, #cancel the help and dark switch
+  help = NULL,
+  dark = NULL, #cancel the help and dark switch
   header = dashboardHeader(
     title = dashboardBrand(
       title = "test",color = 'navy'
@@ -117,6 +118,12 @@ ui <- dashboardPage(
     tags$head(tags$style(".rightAlign{float:right;}")),
     tags$head(
       tags$style(HTML(".selectize-control {position: static;}"))
+    ),
+    # control the drop-down menu height
+    tags$style(type='text/css', 
+               ".selectize-dropdown-content {
+                                       max-height: 150px; ## CHANGE THIS
+                                       }"
     ),
     
     # Start of the tabset in switching drug repurposing and clinical trial design
@@ -152,13 +159,8 @@ ui <- dashboardPage(
                                             multiple = FALSE,
                                             label = 'Virus Name',
                                             choices = c('')
-                             ),
-                             # control the drop-down menu height
-                             tags$style(type='text/css', 
-                                        ".selectize-dropdown-content {
-                                       max-height: 110px; ## CHANGE THIS
-                                       }"
                              )
+                             ,br()
                              ,br()
                              ,br()
                              ,br()
@@ -182,48 +184,62 @@ ui <- dashboardPage(
                              tabsetPanel(
                                id = "multipleDrugSelection",
                                tabPanel(
-                                 "Regimen 1",
+                                 "Drug 1",
                                  # Selection of the drug name, depending on the drug has been tested with the selected viral fmaily or virus 
                                  # It will check the existence of the in-vitro EC50/90 from the PPP-db
-                                 selectizeInput(inputId = 'drugNameInput',
+                                 selectizeInput(inputId = 'drugNameInput1',
                                                 label = 'Drug Selection',
-                                                choices = c("")),
+                                                choices = NULL,
+                                                options = list(placeholder = "Select Drug")),
                                  # Control of the usage of the PopPK model library, depending on the combination of the drug and virus
                                  fluidRow(
                                    # Switch UI to define whether using model library or not
                                    column(width = 6,
-                                          prettySwitch("modelSwitch",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)
+                                          prettySwitch("modelSwitch1",label = "Using Model Library",value = FALSE,status = "primary",fill = TRUE)%>% 
+                                            tooltip(., title = "Choose to use the population pharmacokinetic models for the selected drug.",
+                                                    placement = "left")
                                    ),
                                    # Dynamic UI based on "modelSwitch" to show the selected model one-liner in the modal dialogue. Depending on the "modelSelectionPanel"
                                    column(6,
-                                          conditionalPanel("input.modelSwitch == true", uiOutput("pkModelDetail"))
+                                          conditionalPanel("input.modelSwitch1 == true", uiOutput("pkModelDetail1"))
                                    ) 
                                    
                                  ),
                                  # Dynamic UI based on "modelSwitch" to select the PopPK model selection from the selected drug and virus combination.
-                                 conditionalPanel("input.modelSwitch == true", uiOutput("modelSelectPanel")),
+                                 conditionalPanel("input.modelSwitch1 == true", uiOutput("modelSelectPanel1")),
                                  
                                  # Selection of the administration route.
-                                 selectInput("administrationRouteSelection", "Route of administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
-                                 # Dynamic section for the oral administration drug.
-                                 uiOutput("oralPKParameter"),
-                                 # Selection of the clearance, protein binding, and volume of distribution.
-                                 # These parameters are mandatory
-                                 # 06/27: (Decision Point) Extra action point, if there is parameter value generated by QSR model, appearance on UI?
-                                 fluidRow(
-                                   column(6,
-                                          numericInput("cl", HTML("Clearance (L/h): <br/><br/>"), 13, min = 1e-10, max = 1100)
-                                          ,numericInput("proteinBinding", "Protein Binding (%):", 0, min = 0, max = 100)
-                                   ),
-                                   column(6,
-                                          numericInput("vdss", "Volume of Distributions (L):", 0.84, min = 1e-10, max = 200)
-                                          
-                                   )
+                                 selectInput("administrationRouteSelection1", "Route of Administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
+                                 conditionalPanel("input.modelSwitch1 == false",
+                                                  # Dynamic section for the oral administration drug.
+                                                  uiOutput("oralPKParameter1"),
+                                                  # Selection of the clearance, protein binding, and volume of distribution.
+                                                  # These parameters are mandatory
+                                                  # 06/27: (Decision Point) Extra action point, if there is parameter value generated by QSR model, appearance on UI?
+                                                  fluidRow(
+                                                    column(6,
+                                                           numericInput("cl1", HTML("Clearance (L/h): <br/><br/>"), NA, min = 1e-10, max = 1100)%>% 
+                                                             tooltip(., title = "The whole‑body elimination rate of the selected drug is reported for a standard patient profile.",
+                                                                     placement = "left")
+                                                           ,numericInput("proteinBinding1", "Protein Binding (%):", NA, min = 0, max = 100)%>% 
+                                                             tooltip(., title = "The reversible attachment proportion of the selected drug to proteins in the plasma. Free drug is calculated as 100 - Protein Binding (%).",
+                                                                     placement = "left")
+                                                    ),
+                                                    column(6,
+                                                           numericInput("vdss1", "Volume of Distributions (L):", NA, min = 1e-10, max = 200)%>% 
+                                                             tooltip(., title = "The extent of the selected drug partitions into extravascular compartmental sites vs. remaining in the plasma compartment.",
+                                                                     placement = "left")
+                                                           
+                                                    )
+                                                  )
                                  ),
                                  hr(),
-                                 selectizeInput("tissueSelection", "Target Sites", choices = c("Plasma", "Lung", "Liver", "Kidney"), multiple = TRUE, selected = "Plasma")
-                                 ,br(),
-                                 br()
+                                 selectizeInput("tissueSelection1", "Target Sites", choices = c("Plasma", "Lung", "Liver", "Kidney"), multiple = TRUE, selected = "Plasma")%>% 
+                                   tooltip(., title = "The available compartmental sites. The drug concentration of each site is scaled by its partition coefficient.",
+                                           placement = "left")
+                                 ,br()
+                                 ,br()
+                                 ,br()
                                )# end of tabPanel
                              )
                              
@@ -234,7 +250,7 @@ ui <- dashboardPage(
                              collapsed = TRUE,
                              fluidRow(
                                column(12,
-                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "Probability of Target Attainment")
+                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "PTA")
                                )
                              ),
                              conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
@@ -242,9 +258,11 @@ ui <- dashboardPage(
                              ,br()
                              ,br()
                              ,br()
+                             ,br()
+                             ,br()
                            ),
                            accordionItem(
-                             title = "Dosing Regimen",
+                             title = "Treatment",
                              status = "navy",
                              collapsed = TRUE,
                              fluidRow(
@@ -260,17 +278,21 @@ ui <- dashboardPage(
                              tabsetPanel(
                                id = "dosePanel",
                                # type = "pills",
-                               tabPanel("Regimen 1",
+                               tabPanel("Treatment 1",
                                         fluidRow(
                                           column(12,
-                                                 prettySwitch("doseControl_1",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE)
+                                                 prettySwitch("doseControl_1",label = "Dosing per Body Weight",value = TRUE,status = "primary",fill = TRUE),
+                                                 selectizeInput("drugControl_1", label = "Dosing Drug", choices = NULL,
+                                                                options = list(placeholder = "Select Drug"))
                                           )
                                         ),
                                         fluidRow(
                                           column(6,
                                                  # numericInput("init1_1_1", "Loading Dose (mg/kg):", value = 5, min = 0, max = 30, step = 1),
                                                  uiOutput("ld_1"),
-                                                 numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1),
+                                                 numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1)%>% 
+                                                   tooltip(., title = "",
+                                                           placement = "left"),
                                                  numericInput("Delay1_1","Delay (day):",min = 0, max = 6, value = 0,step = 1)
                                           ),
                                           column(6,
@@ -285,12 +307,23 @@ ui <- dashboardPage(
                              title = "Patient Settings",
                              status = "navy",
                              collapsed = TRUE,
-                             numericInput("bw", "Body weight (kg):", 70, min = 1, max = 200)
+                             fluidRow(
+                               column(12,
+                                      numericInput("bw", HTML("Body Weight (kg):<br/><br/>"), 70, min = 1, max = 200)%>% 
+                                        tooltip(., title = "Patient body weight is incorporated as a covariate to adjust pharmacokinetic (PK) simulations. When using weight-based dosing weight is used to calculate the absolute dose.",
+                                                placement = "left")
+                                 
+                               ),
+                               column(12,
+                                      uiOutput("covariateList")
+                                 
+                               )
+                             )
                            )
                            
                          )
                 ),
-                tabPanel(title = "Clincial Trial Design",
+                tabPanel(title = "Clinical Trial Design",
                          fluidRow(
                            column(width = 8, offset = 4,
                                   actionButton(inputId = "submitCT", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
@@ -314,12 +347,18 @@ ui <- dashboardPage(
                                                      choices = c("Absolute Viral Load" = "AVL", "Area under Viral Dynamics Curve" = "AUC"), selected = "AVL")
                                ),
                                column(width = 12,
+                                      # 0. Selecting the control group default as no drug 
+                                      selectizeInput(inputId = 'controlSelectionCT',
+                                                     # width = 400,
+                                                     multiple = FALSE,
+                                                     label = 'Control Group Selection',
+                                                     choices = c("No Treatment", "Treatment 1"), selected = "No Treatment"),
                                       # 1. Selecting the dosing regimen for the treatment group
                                       selectizeInput(inputId = 'treatmentSelectionCT',
                                                      # width = 400,
                                                      multiple = TRUE,
                                                      label = 'Treatment Group Selection',
-                                                     choices = c("Regimen 1"), selected = "Regimen 1")
+                                                     choices = c("Treatment 1"), selected = "Treatment 1")
                                ),
                                column(width = 12,
                                       # 2. Selecting the statistical testing
@@ -380,12 +419,18 @@ ui <- dashboardPage(
                                                      choices = c("Absolute Viral Load" = "AVL", "Area under Viral Dynamics Curve" = "AUC"), selected = "AVL")
                                ),
                                column(width = 12,
+                                      # 0. Selecting the control group default as no drug 
+                                      selectizeInput(inputId = 'controlSelectionPower',
+                                                     # width = 400,
+                                                     multiple = FALSE,
+                                                     label = 'Control Group Selection',
+                                                     choices = c("No Treatment", "Treatment 1"), selected = "No Treatment"),
                                       # 1. Selecting the dosing regimen for the treatment group
                                       selectizeInput(inputId = 'treatmentSelectionPower',
                                                      # width = 400,
                                                      multiple = TRUE,
                                                      label = 'Treatment Group Selection',
-                                                     choices = c("Regimen 1"), selected = "Regimen 1")
+                                                     choices = c("Treatment 1"), selected = "Treatment 1")
                                ),
                                column(width = 12,
                                       # 2. Selecting the statistical testing
@@ -420,7 +465,7 @@ ui <- dashboardPage(
                                ),
                                column(width = 12,
                                       numericInput('tolPower',
-                                                   label = 'Total Simulation Epochs',
+                                                   label = 'Total Number of Simulations',
                                                    value = 100, min = 1,max = 10000)
                                )
                                ,br(),
@@ -472,21 +517,20 @@ ui <- dashboardPage(
     
     
   ),
-  # use_busy_spinner(spin = "fading-circle"),
+  
   body = dashboardBody(
     
     use_theme(create_theme(
       bs4dash_layout(
-        sidebar_width = "450px"
+        sidebar_width = "480px"
       )
     )),
     
-    # tags$style('#summaryPanel * { word-wrap: break-word}'),
     tabsetPanel(id = "displayMain",
                 tabPanel(title = "Summary",
                          br(),
                          fluidRow(
-                           box(width = 12,status = "navy", solidHeader = TRUE,collapsible = FALSE,
+                           box(width = 12,status = "navy", solidHeader = TRUE,collapsible = FALSE,title = uiOutput("summaryTitle"),
                                fluidRow(
                                  column(7,
                                         plotOutput("summaryPlot", height = "400px")),
@@ -499,7 +543,7 @@ ui <- dashboardPage(
                          )
                          
                 ),
-                tabPanel(title = "Regimen 1",
+                tabPanel(title = "Treatment 1",
                          br(),
                          
                          fluidRow(
@@ -507,10 +551,10 @@ ui <- dashboardPage(
                                status = "navy",
                                solidHeader = TRUE,
                                fluidRow(
-                                 column(8,
+                                 column(7,
                                         plotOutput(paste0("PK1"),height="350px")
                                  ),
-                                 column(4,
+                                 column(5,
                                         uiOutput("rltTableTitle1"),
                                         rHandsontableOutput("rltSummary1", height = "100px"),
                                         uiOutput("pkSummaryTitle1"),
@@ -525,12 +569,12 @@ ui <- dashboardPage(
                                status = "olive",
                                solidHeader = TRUE,
                                fluidRow(
-                                 column(8,
+                                 column(7,
                                         uiOutput("PTAPlotTitle1"),
                                         # h6("Figure: PTA based on the free drug plasma concentration"),
                                         plotOutput("PTASteady1", height="450px")
                                  ),
-                                 column(4,
+                                 column(5,
                                         uiOutput("minMaxPTATableTitle1"),
                                         rHandsontableOutput("minMaxPTATable1")
                                  )
