@@ -306,7 +306,6 @@ server <- function(input, output, session) {
     initialDB$destroy()
   })
   
-<<<<<<< HEAD
   observeEvent(input$drugNameInput, {
 
     if(input$drugNameInput != input$virusInput){
@@ -427,10 +426,9 @@ server <- function(input, output, session) {
     
   },ignoreInit = TRUE)
   
-=======
+
   # The observer of viral family input; User control logic starting from here
   ## Section Viral Family and Virus Selection
->>>>>>> 49c3c88c088bc17869ee66699cb4de08a1580890
   observeEvent(input$virusFamilyInput, {
     virusFamily <- (input$virusFamilyInput)
     if(virusFamily==""){
@@ -491,7 +489,7 @@ server <- function(input, output, session) {
     controlFlow$icTable <- unique(controlFlow$icTable)
 
     controlFlow$dosingRegimen <- controlFlow$dosingRegimen[(grepl(paste(unique(controlFlow$displayTable$chembl_id),collapse="|"), controlFlow$dosingRegimen$chembl_id)),]
-<<<<<<< HEAD
+
     if(nrow(controlFlow$dosingRegimen) <= 0){
       controlFlow$currentDR <- controlFlow$refDR
     }else{
@@ -500,8 +498,6 @@ server <- function(input, output, session) {
   })
   
   observeEvent(input$addDosingRegimen, {
-=======
->>>>>>> 49c3c88c088bc17869ee66699cb4de08a1580890
     
     # Update the model library if model switch is true
     for(tabNo in 1:rvDrug$keep_track){
@@ -524,7 +520,6 @@ server <- function(input, output, session) {
     }
     list_of_buttons
   }, {
-<<<<<<< HEAD
     selectTab <- as.numeric(readr::parse_number(input$dosePanel))
     if(!input[[paste0("doseControl_", selectTab)]]){
       # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
@@ -539,7 +534,6 @@ server <- function(input, output, session) {
       })
       updateNumericInput(session, paste0("amt1_1_",selectTab), label = "Maintenance Dose (mg/kg):", value = controlFlow$currentDR$maintain_dose)
     }
-=======
 
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     if(rvDrug$keep_track>=1){
@@ -677,8 +671,6 @@ server <- function(input, output, session) {
 
     } # end of the first if input$drugNameInput != input$virusInput
 
->>>>>>> 49c3c88c088bc17869ee66699cb4de08a1580890
-    
   },ignoreInit = TRUE)
   
   # This modelSwitch is only available for all drug tabs
