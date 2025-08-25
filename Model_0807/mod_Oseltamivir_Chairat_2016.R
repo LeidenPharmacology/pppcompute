@@ -1,15 +1,16 @@
 ## Meta data
 mod_meta <- list(
-  drug = "oseltamivir",
-  is.prodrug = F, #if the model is built for prodrug or not 
-  n.cmt = 4, # number of compartments
+  drug = "Oseltamivir",
+  is.prodrug = TRUE, #if the model is built for prodrug or not 
+  n.cmt = 3, # number of compartments
   is.covariate = TRUE, # FALSE = no covariate;
-  population = "obese and non-obese healthy volunteers", # patient population
+  population = "Obese and non-obese adult volunteers", # patient population
   route = "Oral", # IV; Oral; 
-  author = "Kalayanee", # last name of the first author
+  author = "Chairat", # last name of the first author
   year = "2016", # year of publication
-  DOI = "https://bpspubs.onlinelibrary.wiley.com/doi/10.1111/bcp.12892",
-  journal = "British journal of clinical pharmacology" # write in full
+  DOI = "https://doi.org/10.1111/bcp.12892",
+  journal = "British Journal of Clinical Pharmacology", # write in full
+  description = "Developed using data from obese and non-obese adult volunteers following oral administration. One-compartment models for the parent and the active metabolite, linked with a metabolism compartment, and first-order absorption and elimination, incorporating CrCl as covariate, and interindividual variability on F, Ka, CL_parent, V_parent, Km and V_metabolite."
 )
 
 mod_settings <- list(

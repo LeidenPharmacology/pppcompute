@@ -1,15 +1,16 @@
 ## Meta data
 mod_meta <- list(
   drug = "Oseltamivir",
-  is.prodrug = F, #if the model is built for prodrug or not 
+  is.prodrug = TRUE, #if the model is built for prodrug or not 
   n.cmt = 7, # number of compartments
-  is.covariate = T, # FALSE = no covariate;
+  is.covariate = TRUE, # FALSE = no covariate;
   population = "volunteers", # patient population
   route = "Oral and IV", # IV; Oral; 
-  author = "Craig", # last name of the first author
+  author = "Rayner", # last name of the first author
   year = "2008", # year of publication
   DOI = "https://doi.org/10.1177/0091270008320317",
-  journal = "Journal of clinical pharmacology" # write in full
+  journal = "Journal of Clinical Pharmacology", # write in full
+  description = "Developed using data from healthy subjects following oral or IV administration. Two-compartment model for the parent and three-compartment model for the active metabolite, linked with a metabolism compartment, and a first-pass metabolism compartment, with first-order absorption, conversion and elimination, incorporating probenecid co-administration as covariate, and interindividual variability on Ka, metabolic clearance of the parent, conversion rate and metabolite clearance."
 )
 
 mod_settings <- list(

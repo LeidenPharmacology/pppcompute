@@ -4,12 +4,13 @@ mod_meta <- list(
   is.prodrug = F, #if the model is built for prodrug or not 
   n.cmt = 1, # number of compartments
   is.covariate = TRUE, # FALSE = no covariate;
-  population = "COVID-19 patient with renal failure", # patient population
+  population = "Adults with COVID-19 and renal dysfunction", # patient population
   route = "IV", # IV; Oral; 
-  author = "Asami", # last name of the first author
+  author = "Sukeishi", # last name of the first author
   year = "2021", # year of publication
-  DOI = "https://ascpt.onlinelibrary.wiley.com/doi/10.1002/psp4.12736",
-  journal = "CPT: pharmacometrics & systems pharmacology" # write in full
+  DOI = "https://doi.org/10.1002/psp4.12736",
+  journal = "CPT: Pharmacometrics & Systems Pharmacology", # write in full
+  description = "Developed using data from adults with COVID-19 and renal dysfunction. Only the active metabolite (GS-441524) was modelled. One-compartment model with first-order elimination, incorporating eGFR and age as covariates, and interindividual variability on CL and V."
 )
 
 mod_settings <- list(

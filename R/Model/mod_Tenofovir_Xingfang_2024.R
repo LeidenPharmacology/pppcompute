@@ -1,17 +1,17 @@
 ## Meta data
 mod_meta <- list(
   drug = "Tenofovir",
-  is.prodrug = F, #if the model is built for prodrug or not 
+  is.prodrug = TRUE, #if the model is built for prodrug or not 
   n.cmt = 4, # number of compartments
-  is.covariate = T, # FALSE = no covariate;
-  population = "healthy volunteers", # patient population
+  is.covariate = TRUE, # FALSE = no covariate;
+  population = "Healthy adults", # patient population
   route = "Oral", # IV; Oral; 
-  author = "Xingfang", # last name of the first author
-  year = "2023", # year of publication
+  author = "Ji", # last name of the first author
+  year = "2024", # year of publication
   DOI = "https://doi.org/10.1002/cpdd.1340",
-  journal = "Clinical pharmacology in drug development" # write in full
+  journal = "Clinical Pharmacology in Drug Development", # write in full
+  description = "Developed using data from healthy adults following oral administration. One‑compartment model for the parent and two-compartment model for the active metabolite, with transit-compartment absorption and first-order conversion and elimination, incorporating body weight, sex, and food status as covariates, and interindividual variability on mean transit time, n transit compartments, CL_parent, CL_metabolite and Vc_metabolite."
 )
-
 mod_settings <- list(
   prodrug = c("Tenofovirr"), # leave blank if absent
   cmt_dosing = c("depot"), # "depot" = Oral; "centr" = IV; The order should match with the prodrug names
@@ -22,6 +22,23 @@ mod_settings <- list(
   ), # if mod_meta$is.covariate = FALSE
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.f   = "",
+  tv.mtt = "h",
+  tv.n   = "",
+  tv.CL  = "L/h",
+  tv.V   = "L",
+  tv.CLm = "L/h",
+  tv.Q   = "L/h",
+  tv.Vcm = "L",
+  tv.Vpm = "L",
+  tv.GEND= "",
+  tv.FOOD.f  = "",
+  tv.FOOD.mtt= ="",
+  tv.FOOD.CL  =  "",
+  tv.fu = ""
 )
 
 ## Model parameters
@@ -88,6 +105,8 @@ mod <- rxode({
   ## Define output
   C_TAF <- centr.taf/V * (1+prop.taf) + add.taf
   C_TFV <- centr.tfv/Vcm * (1+prop.tfv) + add.tfv
+  
+  C_centr <- centr.tfv/Vcm
 })
 
 
