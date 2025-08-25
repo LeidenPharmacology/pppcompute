@@ -472,20 +472,11 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     rxSetSeed(i)
     req(input$virusFamilyInput)
     controlGroup <- suppressWarnings(
-      # ifelse(input$virusFamilyInput == "Coronaviridae",
-             simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, input$controlGroupPower)
-             # ,simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
-             # )
-      # switch(input$virusFamilyInput,
-      #        "Coronaviridae" = simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$controlGroupPower)
-      #        ,"default" = simulateTCLModel(dose = doseControl,
-      #                              vd = VdCon,
-      #                              cl = CLCon,
-      #                              fu = fuCon,
-      #                              FBio = FBioCon,
-      #                              ec50 = EC50Con,
-      #                              # omegaList = controlFlow$omega[[drugNo]],
-      #                              T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1))
+      if(input$virusFamilyInput == "Coronaviridae"){
+        simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, input$controlGroupPower)
+      }else{
+        simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+      }
     )
     print(head(controlGroup))
     tempControl <- controlGroup %>%
@@ -497,19 +488,11 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
       )
     controlRec <- rbind(controlRec, tempControl)
     treatmentGroup <- suppressWarnings(
-      # ifelse(input$virusFamilyInput == "Coronaviridae",
-             simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
-             # ,simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu, FBio = FBio,ec50 = EC50,T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1))
-      # switch(input$virusFamilyInput,
-      #        "Coronaviridae" = simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
-      #        ,"default" = simulateTCLModel(dose = dose,
-      #                                     vd = Vd,
-      #                                     cl = CL,
-      #                                     fu = fu,
-      #                                     FBio = FBio,
-      #                                     ec50 = EC50,
-      #                                     # omegaList = controlFlow$omega[[drugNo]],
-      #                                     T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1))
+      if(input$virusFamilyInput == "Coronaviridae"){
+        simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
+      }else{
+        simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu, FBio = FBio,ec50 = EC50,T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1)
+      }
     )
     tempTreatment <- treatmentGroup %>%
       group_by(time) %>% # Calculate everything per time

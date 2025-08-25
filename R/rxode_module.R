@@ -129,7 +129,7 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
   ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
   
-  if(input$targetEC == 'EC50'){
+  if(controlFlow$ecSelect == 'EC50'){
     ecMin <- ecMin/(90/(100-90))^(sqrt(1))
     ecMax <- ecMax/(90/(100-90))^(sqrt(1))
   }

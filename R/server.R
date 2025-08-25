@@ -261,6 +261,8 @@ server <- function(input, output, session) {
   controlFlow$vdList <- reactiveValues()
   controlFlow$currentDrugTab <- reactiveValues() # This is a current solution to prevent the delay of input$multipleDrugSelection
   controlFlow$refDR <- reactiveValues()
+  controlFlow$covariateRef <- reactiveValues()
+  controlFlow$covariateList <- reactiveValues()
   resultRecord <- reactiveValues()
   resultRecord$result <- reactiveValues()
   message.id <- NULL
@@ -290,12 +292,15 @@ server <- function(input, output, session) {
     tempDF <- data.frame(initial_dose = 5, maintain_dose = 5, dosing_interval = 24, duration = 6)
     controlFlow$currentDR[[1]] <- tempDF
     controlFlow$refDR <- tempDF
-    controlFlow$currentDrugTab <- c(1)
-    
+    controlFlow$currentDrugTab <- c(0)
+    controlFlow$ecSelect <- "EC50"
     #initialise the dosing panel 1
     output[[paste0("ld_", 1)]] <- renderUI({
       numericInput((paste0("init1_1_", 1)), HTML("Loading Dose (mg/kg): <br/><br/>"), value = controlFlow$currentDR[[1]]$initial_dose, min = 0, max = 30, step = 1)
     })
+    #read covariate list, later integrated with the other pppDB
+    controlFlow$covariateRef <- read_excel(path = "Data/covariate_PPP.xlsx", sheet = 1)
+    controlFlow$covariateList <- c("WGT")
     
     #once it is finished, destroy this observer
     initialDB$destroy()
@@ -315,9 +320,9 @@ server <- function(input, output, session) {
     }
     updateSelectizeInput(session, inputId = "virusInput", choices = c("Select Virus"="","New Virus" = NA,virusUpdateList))
     if(input$virusFamilyInput == "Coronaviridae"){
-      controlFlow$vdList <- c("Mock Target-Cell-Limited Model" = "Default","Mod_Esmaeili_2024")
+      controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default","Mod_Esmaeili_2024")
     }else{
-      controlFlow$vdList <- c("Mock Target-Cell-Limited Model" = "Default")
+      controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default")
     }
     
   })
@@ -666,10 +671,92 @@ server <- function(input, output, session) {
       })
     }
     
-    # covariateCollect <- c()
-    # for(i in 1:rvDrug$keep_track){
-    #   if(controlFlow$loadModel[[i]])
-    # }
+    controlFlow$covariateList <- append(controlFlow$covariateList, unlist(controlFlow$loadModel[[tabNo]]$mod_settings$covariate$name))
+    controlFlow$covariateList <- unique(controlFlow$covariateList)
+    
+    output$covariateList <- renderUI({
+      tempCov <- controlFlow$covariateRef[controlFlow$covariateRef$UniqueCov %in% controlFlow$covariateList,]
+      tempCov <- tempCov[tempCov$StandardCov != "BW",] # get rid of the body weight as it will be there
+      tempCov <- tempCov[!duplicated(tempCov$StandardName), ]
+      tempCov <- lapply(1:nrow(tempCov), function(p) {
+        num_input <- c()
+        if(isTruthy(as.numeric(tempCov$StandardValue[p]))){
+          if(isTruthy(tempCov$StandardUnit[p])){
+            num_input <- numericInput(
+              inputId = paste0(tempCov$StandardName[p], tabNo),
+              label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
+              value = as.numeric(tempCov$StandardValue[p]),
+              min = 1,
+              max = as.numeric(tempCov$StandardValue[p])*10
+            )
+          }else{
+            num_input <- numericInput(
+              inputId = paste0(tempCov$StandardName[p], tabNo),
+              label = paste0(tempCov$StandardName[p]),
+              value = as.numeric(tempCov$StandardValue[p]),
+              min = 1,
+              max = as.numeric(tempCov$StandardValue[p])*10
+            )
+          }
+          
+        }else{
+          if(isTruthy(tempCov$StandardUnit[p])){
+            num_input <- textInput(
+              inputId = paste0(tempCov$StandardName[p], tabNo),
+              label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
+              value = (tempCov$StandardValue[p])
+            )
+          }else{
+            num_input <- textInput(
+              inputId = paste0(tempCov$StandardName[p], tabNo),
+              label = paste0(tempCov$StandardName[p]),
+              value = (tempCov$StandardValue[p])
+            )
+          }
+        }
+        # num_input$children[[2]]$attribs$disabled <- "disabled"
+        return(num_input)
+      })
+      
+      nCov <- length(tempCov)
+      n_halfCov <- ceiling(nCov / 2)
+      covList <- tagList()
+      if(nCov!=0){
+        if(nCov == 1){
+          covList <- tagList(
+            
+            br(),
+            fluidRow(
+              column(12,
+                     HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
+
+              )
+            ),
+            fluidRow(
+              column(6, tempCov[1:n_halfCov])
+            )
+          )
+        }else{
+          covList <- tagList(
+            
+            br(),
+            fluidRow(
+              column(12,
+                     HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
+
+              )
+            ),
+            fluidRow(
+              column(6, tempCov[1:n_halfCov]),      # First half in left column
+              column(6, tempCov[(n_halfCov+1):nCov])   # Second half in right column
+            )
+          )
+        }
+        
+      }
+      return(tagList(c(covList)))
+    })
+    
   }, ignoreInit = TRUE)
   
   # show model detail button listener
@@ -683,7 +770,10 @@ server <- function(input, output, session) {
   }, {
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     # 0818: quick solution for stopping listening to delay drug tab
-    if(controlFlow$currentDrugTab == tabNo){
+
+    if(controlFlow$currentDrugTab == tabNo || triggers$removeDrug == TRUE){
+      controlFlow$currentDrugTab <- 0
+      triggers$removeDrug <- FALSE
       return()
     }
     
@@ -989,6 +1079,7 @@ server <- function(input, output, session) {
     }
     #recor the tab beforehands, for stopping the unexpected model detail trigger
     controlFlow$currentDrugTab <- as.numeric(readr::parse_number(input$multipleDrugSelection))
+    # controlFlow$currentDrugTab <- controlFlow$currentDrugTab+1
     insertTab(inputId = "multipleDrugSelection",
               tab = tabPanel(
                 paste("Drug", tabNo),
@@ -1051,7 +1142,7 @@ server <- function(input, output, session) {
               position = "after",
               select = TRUE,
               session = session)
-
+    # updateTabsetPanel(session, "multipleDrugSelection", selected = paste("Drug", tabNo))
     rvDrug$keep_track <- rvDrug$keep_track+1
 
     # Update the drug when add new drug tab
@@ -1061,14 +1152,22 @@ server <- function(input, output, session) {
       updateSelectizeInput(inputId = paste0('drugControl_', x), session = session,choices = paste0("Drug ", 1:rvDrug$keep_track, ": ", flat_drug),server = TRUE)
     })
   })
+  
+  # 0825: add the new triggers function to prevent activate showModelDetail
+  triggers <- reactiveValues(removeDrug = FALSE)
   observeEvent(input$removeDosingRegimenDrug, {
-
+    triggers$removeDrug <- TRUE
+    
     tabNo <- rvDrug$keep_track
     if(tabNo == 1){
       showNotification("Warning: The minimum number of drug selection is 1.", duration = 15, type = "warning", session = session)
       return()
     }
-
+    # print(tabNo)
+    # print(controlFlow$currentDrugTab)
+    # if(controlFlow$currentDrugTab == tabNo){
+    #   return()
+    # }
     removeTab(inputId = "multipleDrugSelection",target = paste("Drug", tabNo), session = session)
 
     rvDrug$keep_track <- rvDrug$keep_track-1
@@ -1086,7 +1185,7 @@ server <- function(input, output, session) {
                               choices = c("50%" = 0.5, "60%" = 0.6, "70%" = 0.7, "80%" = 0.8, "90%" = 0.9),width = "47%"),
                strong(h6(HTML(paste("<br/><br/><br/> ≥")))),
                selectizeInput("targetEC", label = "PD Parameter",
-                              choices = c("EC50", "EC90"),selected = "EC90", width = "50%")
+                              choices = c("EC50", "EC90"),selected = "EC50", width = "50%")
 
              )
       )
@@ -1111,16 +1210,22 @@ server <- function(input, output, session) {
                )
         )
       ),
-      fluidRow(
-        column(12,
-               numericInput("thresholdVirus", label = "Reference Viral Load", value = 1e5)
-        )
+      column(12,
+             fluidRow(
+               column(6,
+                      numericInput("thresholdVirus", label = "Reference Viral Load", value = 1e5)
+               ),
+               column(6,
+                      numericInput("virusScaling", label = "EC50 Scaling Factor", value = 1)
+               )
+             )
       )
     )
   })
   # The listener of the model selection panel.
   # When the model switch turns true, this will be used to show the selection in the list.
   # If there is no model, the list will be empty.
+  # 0822: Gather the covariate list based on the modelSwitch selection
   observeEvent(eventExpr = {
     buttons <- paste0("modelSwitch",1:rvDrug$keep_track)
     list_of_buttons = NULL
@@ -1381,14 +1486,14 @@ server <- function(input, output, session) {
         if(length(unique(testDF$tissue_qt$Tissue)) == 1){
           showNotification(paste("Warning: The tissue partition coefficient for ",input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]]," is missing."), duration = 15, type = "warning", session = session)
         }
-        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, input$targetEC)})
+        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect)})
         if(input$pdSelect == "PTA"){
           output[[paste0("secondTitle", tabNo)]] <- renderUI({tagList(h5("Probability of Target Attainment"))})
           output[[paste0("PTAPlotTitle", tabNo)]] <- renderUI({tagList(h6("Figure: PTA based on the free drug plasma concentration"))})
           output[[paste0("PTASteady", tabNo)]] <- renderPlot({ptaVisualise(testDF, controlFlow)})
           output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({
             tagList(
-              h6(paste("Table: Minimum/Maximum PTA corresponding to observed",input$targetEC,"values"))
+              h6(paste("Table: Minimum/Maximum PTA corresponding to observed",controlFlow$ecSelect,"values"))
             )
           })
           output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
@@ -1460,7 +1565,7 @@ server <- function(input, output, session) {
           ylim(0,100)+
           theme_bw() +
           scale_fill_brewer(palette = "Set2")+
-          labs(fill = paste(input$targetEC, "(mg/L)")) +
+          labs(fill = paste(controlFlow$ecSelect, "(mg/L)")) +
           theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
           theme(axis.title.x = element_text(face = 'bold', size = 15),
                 axis.title.y = element_text(face = 'bold', size = 15),
@@ -1607,8 +1712,7 @@ server <- function(input, output, session) {
       #Stop the confirmation
       return()
     }
-
-
+    
     hideTab(inputId = "displayMain", target = "Treatment 1")
     if(rv$current_tab>1){
       for (tabNo in 2:rv$current_tab){
@@ -1951,7 +2055,7 @@ server <- function(input, output, session) {
     }else{
       lapply(1:(rv$keep_track), function(tabNo){
         testDF <- resultRecord$result[[tabNo]]
-        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, input$targetEC)})
+        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect)})
 
       })
     }
