@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Kamal", # last name of the first author
   year = "2013", # year of publication
   DOI = "https://doi.org/10.1128/AAC.02438-12",
-  journal = "Antimicrobial Agents and Chemotherapy" # write in full
+  journal = "Antimicrobial Agents and Chemotherapy",
+  description = "Developed using data from pregnant and non-pregnant women following oral administration. One‑compartment models for both the parent and the active metabolite with first-order absorption, conversion and elimination, incorporating pregnancy status as covariate, and interindividual variability on all structural model parameters."
 )
 
 mod_settings <- list(
@@ -28,7 +29,17 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
+mod_unit <- list(
+  tv.f = "",
+  tv.ka = "1/h",
+  tv.CLp = "L/h",
+  tv.Vcp = "L",
+  tv.CLd = "L/h",
+  tv.Vp = "L",
+  tv.CLm = "L/h",
+  tv.Vcm = "L",
+  tv.fu = ""
+)
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

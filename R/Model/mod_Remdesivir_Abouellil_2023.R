@@ -15,7 +15,8 @@ mod_meta <- list(
   author = "Abouellil", # last name of the first author
   year = "2023", # year of publication
   DOI = "https://doi.org/10.1007/s00210-022-02292-6",
-  journal = "Naunyn-Schmiedeberg's Archives of Pharmacology" # write in full
+  journal = "Naunyn-Schmiedeberg's Archives of Pharmacology", # write in full
+  description = "Developed using mean data from healthy adults following IV administration. Two-compartment models for the parent and two active metabolites (GS‐441524 and GS‐704277), with first-order conversion and elimination rates, and no covariates or interindividual variability."
 )
 
 mod_settings <- list(
@@ -33,6 +34,30 @@ mod_settings <- list(
   # ),
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.f = "",
+  tv.CL.RDV = "L/h",
+  tv.Vc.RDV = "L",
+  tv.Q1.RDV = "L/h",
+  tv.Vp1.RDV = "L",
+  
+  # GS-774277
+  tv.CL.GS7 = "L/h",
+  tv.CLmc.GS7 = "L/h",
+  tv.CLmp.GS7 = "L/h",
+  tv.Vc.GS7 = "L",
+  tv.Q1.GS7 = "L/h",
+  tv.Vp1.GS7 = "L",
+  
+  # GS-441524
+  tv.CL.GS4 = "L/h",
+  tv.CLmc.GS4 = "L/h",
+  tv.Vc.GS4 = "L",
+  tv.Q1.GS4 = "L/h",
+  tv.Vp1.GS4 = "L",
+  tv.fu = ""
 )
 
 ## Model parameters

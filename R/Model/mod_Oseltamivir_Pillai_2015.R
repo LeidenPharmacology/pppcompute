@@ -9,7 +9,8 @@ mod_meta <- list(
   author = "Pillai",
   year = "2015", 
   DOI = "https://doi.org/10.1111/bcp.12691",
-  journal = "British Journal of Clinical Pharmacology" 
+  journal = "British Journal of Clinical Pharmacology" , # write in full
+  description = "Developed using data from healthy subjects following oral or IV administration. Two-compartment model for the parent and three-compartment model for the active metabolite, linked with a metabolism compartment, and a first-pass metabolism compartment, with first-order absorption, conversion and elimination, incorporating probenecid co-administration as covariate, and interindividual variability on Ka, metabolic clearance of the parent, conversion rate and metabolite clearance."
 )
 
 mod_settings <- list(
@@ -22,6 +23,17 @@ mod_settings <- list(
   ),
   type_output = "Total", 
   fu = 1 
+)
+
+mod_unit <- list(
+  tv.f = "",
+  tv.ka = "1/h",
+  tv.CL.p = "L/h",
+  tv.fm = "" ,
+  tv.CL.m = "L/h",
+  tv.V.p = "L",
+  tv.V.m = "L",
+  tv.fu = ""
 )
 
 ## Model parameters
@@ -82,6 +94,9 @@ mod <- rxode({
   C_centr.p_wt_res <- C_centr.p * (1 + prop.sd.p) + add.sd.p 
   C_centr.m <- centr.m/V.m * fu # this is the active metabolite
   C_centr.m_wt_res <- C_centr.m * (1 + prop.sd.m) + add.sd.m 
+  
+  # 0801: for C_centr
+  C_centr <- centr.m/V.m * fu
 })
 
 

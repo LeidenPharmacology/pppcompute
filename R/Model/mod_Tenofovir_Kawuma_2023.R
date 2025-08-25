@@ -4,13 +4,15 @@ mod_meta <- list(
   is.prodrug = TRUE, #if the model is built for prodrug or not 
   n.cmt = 2, # number of compartments
   is.covariate = FALSE, # FALSE = no covariate;
-  population = "HIV patient", # patient population
+  population = "Adults with HIV", # patient population
   route = "Oral", # IV; Oral; 
   author = "Kawuma", # last name of the first author
   year = "2023", # year of publication
   DOI = "https://doi.org/10.1002/psp4.12955",
-  journal = "CPT: Pharmacometrics & Systems Pharmacology" # write in full
+  journal = "CPT: Pharmacometrics & Systems Pharmacology", # write in full
+  description = "Developed using data from adults with HIV following oral administration of two prodrugs of tenofovir (TDF and TAF). First-order absorption for TDF, parallel fast and slow absorption for TAF, and a two compartment disposition model for tenofovir with first-order elimination, incorporating body weight as covariate, and interindividual variability on CL, F_TDF, Ka_TDF and Ka_TAF."
 )
+
 
 mod_settings <- list(
   prodrug = c("Tenofovir alafenamide (TAF)", "Tenofovir disoproxil fumarate (TDF)"), # leave blank if absent
@@ -28,6 +30,21 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
+
+mod_unit <- list(
+  tv.f.TAF = "",
+  tv.f.TDF = "",
+  tv.ka.TAF = "1/h",
+  tv.ka.TDF = "1/h",
+  tv.thalf.TAF.slow = "day",
+  tv.frac.TAF.fast = "",
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q1 = "L/h",
+  tv.Vp1 = "L",
+  tv.fu = ""
+)
+
 
 ## Model parameters
 mod_params <- list(

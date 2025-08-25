@@ -2,15 +2,17 @@
 mod_meta <- list(
   drug = "Ribavirin",
   is.prodrug = F, #if the model is built for prodrug or not 
-  n.cmt = 3, # number of compartments
+  n.cmt = 2, # number of compartments
   is.covariate = F, # FALSE = no covariate;
-  population = "HCV patients", # patient population
-  route = "Oral", # IV; Oral; 
-  author = "Runyan", # last name of the first author
+  population = "Patients with chronic hepatitis C", # patient population
+  route = "Subcutaneous", # IV; Oral; 
+  author = "Jin", # last name of the first author
   year = "2012", # year of publication
-  DOI = "doi: 10.1208/s12248-012-9368-z",
-  journal = "The AAPS journal" # write in full
+  DOI = "https://doi.org/10.1208/s12248-012-9368-z",
+  journal = "The AAPS Journal", # write in full
+  description = "Developed using data from patients with chronic hepatitis C following subcutaneous administration. Two-compartment model with first-order absorption and elimination, incorporating race as covariate, and interindividual variability on CL, Vc and Vp."
 )
+
 
 mod_settings <- list(
   prodrug = c(), # leave blank if absent
@@ -22,6 +24,16 @@ mod_settings <- list(
   ), # if mod_meta$is.covariate = FALSE
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.ka = "1/h",
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q = "L/h",
+  tv.Vp = "L",
+  tv.RACE = "",
+  tv.fu = ""
 )
 
 ## Model parameters

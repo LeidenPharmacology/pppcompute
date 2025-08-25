@@ -4,12 +4,13 @@ mod_meta <- list(
   is.prodrug = FALSE, #if the model is built for prodrug or not 
   n.cmt = 1, # number of compartments
   is.covariate = FALSE, # FALSE = no covariate;
-  population = "Healthy volunteers and influenza patients", # patient population
-  route = "Oral", # IV; Oral; 
+  population = "Adults with experimental or naturally occuring influenza", # patient population
+  route = "Intranasal and oral", # IV; Oral; 
   author = "Peng", # last name of the first author
   year = "2000", # year of publication
   DOI = "https://doi.org/10.1177/00912700022008900",
-  journal = "Journal of Clinical Pharmacology" # write in full
+  journal = "Journal of Clinical Pharmacology", # write in full
+  description = "Developed using data from adults with experimental or naturally occuring influenza following intranasal or oral administration. One-compartment model with first-order absorption and elimination. Covariates and interindividual variability could not be extracted from the publication."
 )
 
 mod_settings <- list(
@@ -27,6 +28,14 @@ mod_settings <- list(
   # ),
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
+)
+
+mod_unit <- list(
+  tv.RB = "",
+  tv.ka = "1/h",
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.fu = ""
 )
 
 ## Model parameters

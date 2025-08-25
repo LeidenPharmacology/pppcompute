@@ -13,12 +13,13 @@ mod_meta <- list(
   journal = "Antimicrobial agents and chemotherapy" # write in full
 )
 
-model_description <- list(
-  # absorption.model = 
-  # disposition.model = 
-  # elimination.model = 
-  # covariate = 
-  # IIV = 
+mod_unit <- list(
+  tv.CL.Rem = "L/h",
+  tv.V.Rem = "L",
+  tv.CL.GS = "L/h",
+  tv.V2.GS = "L",
+  tv.GFR = "",
+  tv.fu = ""
 )
 
 mod_settings <- list(
@@ -83,6 +84,8 @@ mod <- rxode({
   ## Define output
   DV_REM ~ centr/V + add.sd.Rem
   DV_GS44 ~ peri1/V2 + add.sd.GS
+  
+  C_centr <- centr/V * fu
 })
 
 

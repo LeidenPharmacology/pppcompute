@@ -9,8 +9,15 @@ mod_meta <- list(
   author = "Fauchet", # last name of the first author
   year = "2014", # year of publication
   DOI = "https://doi.org/10.1128/aac.03469-14",
-  journal = "Antimicrobial Agents and Chemotherapy" # write in full
+  journal = "Antimicrobial Agents and Chemotherapy", # write in full
   #To add a one-sentence description of the model. 
+  description = "One-compartment pharmacokinetic model with first-order absorption and elimination, developed to analyze the population pharmacokinetics of abacavir in HIV-infected pregnant and nonpregnant women."
+)
+
+mod_unit <- list(
+  tv.ka = "1/h",
+  tv.CL = "L/h",
+  tv.Vc = "L"
 )
 
 mod_settings <- list(
@@ -34,21 +41,21 @@ mod_params <- list(
     # fixed-effect parameters
     tv.ka = 1.8, # absorption rate constant (/h)
     tv.CL = 41.3, # clearance (L/h)
-    tv.Vc = 119, # volume of distribution of central compartment (L)
-    tv.Q1 = 0, # inter-compartmental clearance between central and the 1st peripheral compartment (L/h)
-    tv.Vp1 = 0, # volume of distribution of the 1st peripheral compartment (L)
-    tv.Q2 = 0, # inter-compartmental clearance between central and the 2nd peripheral compartment (L/h)
-    tv.Vp2 = 0 # volume of distribution of the 2nd peripheral compartment (L)
+    tv.Vc = 119 # volume of distribution of central compartment (L)
+    # tv.Q1 = 0, # inter-compartmental clearance between central and the 1st peripheral compartment (L/h)
+    # tv.Vp1 = 0, # volume of distribution of the 1st peripheral compartment (L)
+    # tv.Q2 = 0, # inter-compartmental clearance between central and the 2nd peripheral compartment (L/h)
+    # tv.Vp2 = 0 # volume of distribution of the 2nd peripheral compartment (L)
   ),
   # random-effect parameters (in variance)
   omega = lotri(
     eta.ka ~ 0^2,
     eta.CL + eta.Vc ~ c(0.167^2,  # omega blocks
-                        0^2, 0^2),
-    eta.Q1 ~ 0^2,
-    eta.Vp1 ~ 0^2,
-    eta.Q2 ~ 0^2,
-    eta.Vp2 ~ 0^2
+                        0^2, 0^2)
+    # eta.Q1 ~ 0^2,
+    # eta.Vp1 ~ 0^2,
+    # eta.Q2 ~ 0^2,
+    # eta.Vp2 ~ 0^2
   ),
   # residuals (in standard deviation)
   sigma = lotri(
@@ -68,18 +75,17 @@ mod <- rxode({
   ka <-  tv.ka * exp(eta.ka)
   CL <-  tv.CL * exp(eta.CL) 
   Vc <-  tv.Vc * exp(eta.Vc) 
-  Q1 <-  tv.Q1 * exp(eta.Q1)
-  Vp1 <-  tv.Vp1 * exp(eta.Vp1)
-  Q2 <-  tv.Q2 * exp(eta.Q2)
-  Vp2 <-  tv.Vp2 * exp(eta.Vp2)
+  # Q1 <-  tv.Q1 * exp(eta.Q1)
+  # Vp1 <-  tv.Vp1 * exp(eta.Vp1)
+  # Q2 <-  tv.Q2 * exp(eta.Q2)
+  # Vp2 <-  tv.Vp2 * exp(eta.Vp2)
 
   # Define model
   d/dt(depot) <- -ka*depot
-  d/dt(centr) <- ka*depot - CL/Vc*centr + 
-    -Q1/Vc*centr + Q1/Vp1*peri1 +
-    -Q2/Vc*centr + Q2/Vp2*peri2
-  d/dt(peri1) <- -Q1/Vp1*peri1 + Q1/Vc*centr
-  d/dt(peri2) <- -Q2/Vp2*peri1 + Q2/Vc*centr
+  d/dt(centr) <- ka*depot - CL/Vc*centr 
+  #   -Q1/Vc*centr + Q1/Vp1*peri1 -Q2/Vc*centr + Q2/Vp2*peri2
+  # d/dt(peri1) <- -Q1/Vp1*peri1 + Q1/Vc*centr
+  # d/dt(peri2) <- -Q2/Vp2*peri2 + Q2/Vc*centr
 
   # Define output
   C_centr <- centr/Vc

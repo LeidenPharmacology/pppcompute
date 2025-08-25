@@ -4,12 +4,13 @@ mod_meta <- list(
   is.prodrug = TRUE, # GS-441524 is major metabolite and active compound
   n.cmt = 2, # including prodrug
   is.covariate = TRUE, 
-  population = "COVID-19", 
+  population = "Adults with COVID-19", 
   route = "IV", 
   author = "Tamura",
   year = "2023", 
   DOI = "https://doi.org/10.1002/psp4.12936",
-  journal = "CPT: Pharmacometrics & Systems Pharmacology" 
+  journal = "CPT: Pharmacometrics & Systems Pharmacology",
+  description = "Developed using data from adults with COVID-19 following IV administration. One-compartment models for both the parent and the active metabolite (GS‐441524), with first-order conversion and elimination, no covariates, and interindividual variability on CL_metabolite and V_metabolite."
 )
 
 mod_settings <- list(
@@ -22,6 +23,16 @@ mod_settings <- list(
   ),
   type_output = "Total", 
   fu = 1 
+)
+
+mod_unit <- list(
+  tv.f = "", 
+  tv.CL.p = "L/h",
+  tv.CL.pm = "L/h",
+  tv.CL.m = "L/h",
+  tv.V.p = "L",
+  tv.V.m = "L",
+  tv.fu = "" 
 )
 
 ## Model parameters
@@ -74,6 +85,8 @@ mod <- rxode({
   C_centr.p <- centr.p/V.p * fu 
   C_centr.m <- centr.m/V.m * fu 
   C_centr.m_wt_res <- C_centr.m * (1 + prop.sd) + add.sd 
+  
+  C_centr <- centr.m/V.m * fu 
 })
 
 
