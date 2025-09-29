@@ -4,53 +4,27 @@ rxode2::rxSetSeed(32)
 
 #' Viral Dynamic Model TCL in vivo - Control Group - SARS-CoV-2
 #' Publication: Esmaeili et al. - 2024 - A unifying model to explain frequent SARS-CoV-2
-simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ec50, N, omegaList = c(0.2^2, 0.2^2), 
-                                         T0 = 1e7, V0 = 3000){
+simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, N, omegaList = c(0.2^2, 0.2^2), 
+                                         T0 = 1e7, V0 = 3000,ar="IV"){
   T0 <- T0
   V0 <- V0
   fu <- fu
   # day_init <- dose$Delay
   day_init<-dose$Delay1
   
-  odePKPD <- "
-    
-    v = v*exp(eta.Vc);
-    cl = cl*exp(eta.CL);
-    
-    beta = beta*exp(eta.b);
-    delta = delta*exp(eta.d);
-    rho = rho*exp(eta.r);
-    
-    Cp  = central/v;
-    Cpu = Cp*Cpu;
-    E   = (emax*Cpu^hill)/(ec50^hill+Cpu^hill);
-    d/dt(central) = -(cl/v)*central;
-    
-    if (time < 15.9){
-      flag <- 0
-    } else {
-      flag <- 1
-    }
-    
-    d/dt(S)  = -beta*S*V - psi*Ip*S + rho*R;
-    d/dt(R)  = psi*Ip*S - rho*R;
-    d/dt(Ie) = beta*S*V - kappa*Ie;
-    d/dt(Ip) = kappa*Ie - delta*Ip - flag*m*Ip;
-    d/dt(V)  = (1-E)*pi*Ip - c*V;
-    d/dt(auc)   <- V
-    auc(0) = 0
-    
-    "
+  inf_time_ld <- 1.0/60   # loading dose infusion time in hours, 1/60 hour = 1 minute
+  inf_time_md <- 1.0/60   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
+  rate_ld <- dose$ld / inf_time_ld
+  rate_md <- dose$md / inf_time_md
+  
+  odePKPD <- paste(oneCompartment, clinicalTCL)
 
   Params <- c(
-    ka   = 9.98,
-    k_PL = 1.58,
-    k_LP = 1.22,
-    k_CL = 4.96,
-    V_P  = 41743, # mL
-    cl = cl*1000/24,         # mL/d: PMCID: PMC8308800  PMID: 34358081
-    v = vd*1000,            # mL: PMCID: PMC8308800  PMID: 34358081
-    Cpu = fu,                # 69% protein-binding
+    tv.CL = cl/24,         # L/hr - L/day
+    tv.Vc = vd,            # L
+    fu = fu,
+    FBio = FBio,
+    Ka = ka,
     
     beta = 10^-7.28,
     pi = 10^2.74,
@@ -63,8 +37,8 @@ simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ec50, N, o
     
     emax  = 1,
     # ec50  = 21.8*61/10^6, # mg/mL; in-vitro EC50* potency reduction factor
-    ec50 = ec50/10^3,
-    hill  = 3.16
+    ec50 = ec50,
+    gamma  = 1
   )
 
   omega <- diag(5)
@@ -72,20 +46,95 @@ simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ec50, N, o
   diag(omega) <- c(omegaList, 0.047^2,0.565^2,0.972^2) # from Xuanlin
   dimnames(omega) <- list(NULL,c("eta.Vc","eta.CL","eta.b","eta.d","eta.r"))
   
-  IC <- c(0,T0,0,0,0,V0, 0)
-  
   modPKPD <- rxode2(model = odePKPD)
+  inits <- rep(0,length(modPKPD$state))
+  names(inits) <- modPKPD$state
+  inits['T'] <- T0
+  inits['V'] <- V0
+  
+  inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
+  inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
+  rate_ld <- dose$ld / inf_time_ld
+  rate_md <- dose$md / inf_time_md
   
   ev <- eventTable()
-  ev$add.dosing(dose = dose$ld,start.time = day_init,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1)# loading dose
-  ev$add.dosing(dose = dose$md,start.time = day_init+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1)
-  ev$add.sampling(seq(0,(dose$D1)*24, by=1))
+  # ev$add.dosing(dose = dose$ld,start.time = dose$Delay1,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1)# loading dose
+  # ev$add.dosing(dose = dose$md,start.time = dose$Delay1+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1)
+  if(ar=="IV"){
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1,nbr.doses = 1,dosing.interval = dose$ii1/24,dosing.to = "centr", rate = rate_ld)# loading dose
+  }else{
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1,nbr.doses = 1,dosing.interval = dose$ii1/24,dosing.to = "depot", rate = rate_ld)# loading dose
+  }
+  if(dose$nbr1 > 1){
+    if(ar=="IV"){
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1/24,dosing.to = "centr", rate = rate_md)
+    }else{
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1/24,dosing.to = "depot", rate = rate_md)
+    }
+  }
+  ev$add.sampling(seq(0,(dose$D1), by=0.1))
   ev <- ev%>%et(id=1:N)
   
-  sim_p  <- rxSolve(modPKPD, Params, ev, IC, omega=omega)
+  sim_p  <- rxSolve(modPKPD, Params, ev, inits, omega=omega)
   return(sim_p)
 }
-
+simulateClinicalTrialModel <- function(dose, ec50, T0, V0, N, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV"){
+  
+  inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
+  inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
+  rate_ld <- dose$ld / inf_time_ld
+  rate_md <- dose$md / inf_time_md
+  
+  ev <- eventTable()
+  if(ar=="IV"){
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_ld)# loading dose
+  }else{
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_ld)# loading dose
+  }
+  if(dose$nbr1 > 1){
+    if(ar=="IV"){
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_md)
+    }else{
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_md)
+    }
+  }
+  ev$add.sampling(seq(0,(dose$D1)*24, 0.1))
+  ev <- ev%>%et(id=1:N)
+  
+  mod <- rxode2(model = paste(mod, clinicalTCL))
+  
+  inits <- rep(0,length(mod$state))
+  names(inits) <- mod$state
+  inits['T'] <- T0
+  inits['V'] <- V0
+  
+  Params <- c(
+    beta = 10^-7.28,
+    pi = 10^2.74,
+    rho = 10^-1.62,
+    psi = 10^-5.29,
+    delta = 1.38,
+    kappa = 4,
+    c = 15,
+    m = 16.4,
+    
+    emax  = 1,
+    ec50 = ec50,
+    gamma  = 1
+  )
+  omega <- diag(3+nrow(mod_params$omega))
+  diag(omega) <- c(0.1^2,0.1^2,0.1^2, diag(mod_params$omega))
+  dimnames(omega) <- list(NULL,c("eta.b","eta.d","eta.r",rownames(mod_params$omega)))
+  
+  cov <- c()
+  for(i in 1:length(mod_settings$covariate$name)){
+    cov[mod_settings$covariate$name[i]] <- mod_settings$covariate$normalization[i]
+  }
+  
+  sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov, Params),inits = inits, omega = omega, sigma = mod_params$sigma)
+  
+  return(sim_p)
+}
 
 # Main function to start the clinical trial simulation for sample size 
 simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
@@ -99,10 +148,11 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
   tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
-  dose$D1 <- max(tempD1,floor(tempII/24))
+  dose$D1 <- max(tempD1,floor(tempII/24))+tempDelay
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
+  dose$inf1 <- controlFlow$treatmentRecord[[tempNo]]$infusion # Unlike the other parameter, it is by minutes therefore needs to be translated back to hour
   
   # Control Group
   doseControl <- dose
@@ -122,6 +172,7 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
     doseControl$nbr1 <- floor((tempD1*24)%/%tempII)
     doseControl$ii1 <- tempII
     doseControl$Delay1 <- tempDelay
+    doseControl$inf1 <- controlFlow$treatmentRecord[[conNo]]$infusion # Unlike the other parameter, it is by minutes therefore needs to be translated back to hour
   }
 
   # We need the drug selection based on the input$drugControl_no from the dosing UI
@@ -132,21 +183,20 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
   CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
   
-  if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
-    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
-    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
-  }
+  # if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
+  #   Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+  #   CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+  # }
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
   tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
   # EC50 <- exp(mean(log(tempEC50)))
-  EC50 <- median(tempEC50)
-  # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
-  # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
-  # 
-  # if(input$targetEC == 'EC50'){
-  #   ecMin <- ecMin/(90/(100-90))^(sqrt(1))
-  #   ecMax <- ecMax/(90/(100-90))^(sqrt(1))
-  # }
+  EC50 <- median(tempEC50) #* input$virusScaling
+  if(isolate(input$virusECChoice) == "Maximum"){
+    EC50 <- max(tempEC50)
+  }
+  if(isolate(input$virusECChoice) == "Minimum"){
+    EC50 <- min(tempEC50)
+  }
   
   # Control Group Dose
   if(input$controlSelectionCT == "No Treatment"){
@@ -171,7 +221,7 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
     # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugConNo]]$drug,]$full_MW[1]
     tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
     # EC50 <- exp(mean(log(tempEC50)))
-    EC50Con <- median(tempEC50Con)
+    EC50Con <- median(tempEC50Con) #* input$virusScaling
     # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
     # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
     # 
@@ -374,10 +424,11 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
   tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
-  dose$D1 <- max(tempD1,floor(tempII/24))
+  dose$D1 <- max(tempD1,floor(tempII/24))+tempDelay
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
+  dose$inf1 <- controlFlow$treatmentRecord[[tempNo]]$infusion
   
   # Control Group
   doseControl <- dose
@@ -397,6 +448,7 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     doseControl$nbr1 <- floor((tempD1*24)%/%tempII)
     doseControl$ii1 <- tempII
     doseControl$Delay1 <- tempDelay
+    doseControl$inf1 <- controlFlow$treatmentRecord[[conNo]]$infusion
   }
   
   # We need the drug selection based on the input$drugControl_no from the dosing UI
@@ -407,21 +459,20 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
   CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
   
-  if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
-    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
-    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
-  }
+  # if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
+  #   Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
+  #   CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+  # }
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
   tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
   # EC50 <- exp(mean(log(tempEC50)))
-  EC50 <- median(tempEC50)
-  # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
-  # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
-  # 
-  # if(input$targetEC == 'EC50'){
-  #   ecMin <- ecMin/(90/(100-90))^(sqrt(1))
-  #   ecMax <- ecMax/(90/(100-90))^(sqrt(1))
-  # }
+  EC50 <- median(tempEC50) #* input$virusScaling
+  if(isolate(input$virusECChoice) == "Maximum"){
+    EC50 <- max(tempEC50)
+  }
+  if(isolate(input$virusECChoice) == "Minimum"){
+    EC50 <- min(tempEC50)
+  }
   
   # Control Group Dose
   if(input$controlSelectionPower == "No Treatment"){
@@ -446,7 +497,7 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugConNo]]$drug,]$full_MW[1]
     tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
     # EC50 <- exp(mean(log(tempEC50)))
-    EC50Con <- median(tempEC50Con)
+    EC50Con <- median(tempEC50Con) #* input$virusScaling
     # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
     # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
     # 
@@ -616,7 +667,6 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   result$timeLimit <- tempD1
   result$simulation <- simulationResult
   result$quantile_treatment <- quantile_treatment
-  # result$vpc_control <- vpc_control
   result$vpc_treatment <- rbind(vpc_control, vpc_treatment)
   return(result)
 }

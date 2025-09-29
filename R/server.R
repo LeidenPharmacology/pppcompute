@@ -1,233 +1,7 @@
-fmt<-function(x){format(x,nsmall = 2,scientific = FALSE)}
-
-rltSummaryText <- function(input, tabNo){
-  tempText <- HTML(paste("The dosing regimen includes:",
-                         "<ul>",
-                         "<li>Loading dose: ", input[[paste0("init1_1_", tabNo)]]*input$bw," mg; 
-                         Maintenance dose: ",input[[paste0("amt1_1_", tabNo)]]*input$bw," mg;
-                         Dosing interval: ", input[[paste0("ii1_", tabNo)]]," hours;
-                         Treatment duration: ", input[[paste0("D1_", tabNo)]]," days;</li>",
-                         "</ul>"))
-  return(tempText)
-}
-# viral dynamics plot
-viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/mL", timeLimit){
-  vp <- c()
-  vp <- ggplot(data=virusExtra$virus_qt,aes(x=Time))+
-    geom_line(aes(y=qt_50), color = "#11772D",linetype=1, linewidth=1)+
-    geom_ribbon(aes(ymin=qt_025, ymax=qt_975), fill = "#11772D", alpha = 0.2)+
-    xlab("Time (Day)")+
-    xlim(0, timeLimit)+
-    theme_bw()+
-    scale_y_log10()+
-    theme(legend.position = "none")+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12))
-  
-  vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-    annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
-  
-  vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
-  # vp <- vp+ ylab(paste0("Viral Load"))
-  return(vp)
-}
-
-viralCTVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/mL", timeLimit){
-  vp <- c()
-  vp <- ggplot(data=virusExtra,aes(x=time, color = init, fill = init))+
-    geom_line(aes(y=mean_50),linetype=1, linewidth=1)+
-    geom_ribbon(aes(ymin=ci_lower_50, ymax=ci_upper_50), alpha = 0.2, colour = NA)+
-    geom_line(aes(y=mean_25),linetype=2, linewidth=1)+
-    geom_ribbon(aes(ymin=ci_lower_25, ymax=ci_upper_25), alpha = 0.2, colour = NA)+
-    geom_line(aes(y=mean_75),linetype=2, linewidth=1)+
-    geom_ribbon(aes(ymin=ci_lower_75, ymax=ci_upper_75), alpha = 0.2, colour = NA)+
-    scale_color_manual(name = "Arms",labels = c("Control", "Treatment 1", "Treatment 2","Treatment 3","Treatment 4","Treatment 5"), values = c("#E69965","#3F78C1", "#C84D4C","#94C47D","#874290", "#888")) +
-    scale_fill_manual(name = "Arms",labels = c("Control", "Treatment 1", "Treatment 2","Treatment 3","Treatment 4","Treatment 5"), values = c("#E69965","#3F78C1", "#C84D4C","#94C47D","#874290", "#888")) +
-    xlab("Time (Day)")+
-    xlim(0, timeLimit)+
-    theme_bw()+
-    scale_y_log10()+
-    theme(legend.position = "bottom",legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12))
-  
-  # vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-  #   annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
-  
-  # vp <- vp+ ylab(paste0("Viral Load"))
-  vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
-  return(vp)
-}
-
-# define the plot function outside of the server
-pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC90'){
-  pk <- c()
-  if(!isTruthy(testDF$tissue_qt)){
-    pk <- ggplot(data=testDF$concentration_qt,aes(x=Time/24))+
-      geom_line(aes(y=qt_50), color = "#f46e32",linetype=1, linewidth=1)+
-      geom_ribbon(aes(ymin=qt_025, ymax=qt_975), fill = "#f46e32", alpha = 0.2)+
-      xlab("Time (day)")+
-      theme_bw()+
-      theme(legend.position = "none")+
-      theme(axis.title.x = element_text(face = 'bold', size = 15),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-            strip.text.x = element_text(face = 'bold', size = 12))
-  }else{
-    pk <- ggplot(data=testDF$tissue_qt,aes(x=Time/24))+
-      geom_line(aes(y=qt_50, color = Tissue),linetype=1, linewidth=1)+
-      geom_ribbon(aes(ymin=qt_025, ymax=qt_975, fill = Tissue), alpha = 0.2)+
-      xlab("Time (day)")+
-      theme_bw()+
-      theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-      theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -10))+
-      theme(axis.title.x = element_text(face = 'bold', size = 15),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-            strip.text.x = element_text(face = 'bold', size = 12))
-  }
-  
-  # 03/07: When we use the protein binding from Mamada et al. We will show the "Free Plasma"
-  # If there is no number, we assume 1 and show the "Total Plasma". We will also generate a warning message to indicate users.
-  if(logCheck){
-    pk <- pk+scale_y_log10()+ylab("Free Plasma Concentration (mg/L)")
-  }else{
-    pk <- pk+ylab("Free Plasma Concentration (mg/L)")
-  }
-  
-  if(targetEC == 'EC90'){
-    pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec90), label = "EC90"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-      annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec90, yend=testDF$ec90, linetype="dashed", linewidth=1)
-  }else{
-    pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec50), label = "EC50"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-      annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec50, yend=testDF$ec50, linetype="dotted", linewidth=1)
-  }
-  return(pk)
-}
-
-dosingRegimenTable <- function(input, tabNo){
-  
-  tempRegimen <- c()
-  tempRegimen[['Treatment']] <- tabNo
-  tempRegimen[['Drug']] <- input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]]
-  if(!input[[paste0("doseControl_", tabNo)]]){
-    tempRegimen[['Loading Dose (mg)']] <- input[[paste0("init1_1_", tabNo)]]
-    tempRegimen[['Maintenance Dose (mg)']] <- input[[paste0("amt1_1_", tabNo)]]
-  }else{
-    tempRegimen[['Loading Dose (mg)']] <- input[[paste0("init1_1_", tabNo)]]*input$bw
-    tempRegimen[['Maintenance Dose (mg)']] <- input[[paste0("amt1_1_", tabNo)]]*input$bw
-  }
-
-  tempRegimen[['Dosing Interval (h)']] <- input[[paste0("ii1_", tabNo)]]
-  tempRegimen[['Number of Doses']] <- as.integer(floor((input[[paste0("D1_", tabNo)]]*24)%/%input[[paste0("ii1_", tabNo)]]))
-  return(as_tibble(tempRegimen))
-}
-
-# 07/21: fix to the first drug tab; Need to be changed later
-ptaVisualise <- function(testDF, controlFlow){
-  
-  tempDF <- testDF$pta90Steady
-  if(controlFlow$ecSelect == "EC50"){
-    tempDF <- testDF$pta50Steady
-  }
-  p1 <- ggplot(data=tempDF,aes(x=Concentration))
-  if(length(unique(tempDF$Tissue))<=1){
-    p1 <- p1+geom_line(aes(y=PTA, group = Threshold, color = Threshold), linetype=1, linewidth=1)+
-      geom_point(aes(y=PTA,group = Threshold, color = Threshold), size=2)+
-      xlab("")+
-      ylab("PTA (%)")+
-      ylim(0,100)+
-      theme_bw()+
-      theme(
-        legend.position = "None"
-      )+
-      theme(legend.text=element_text(size=12), legend.box.margin = margin(t = -50))+
-      guides(color = guide_legend(title = "Efficacy threshold"))+
-      xlim(0, max(tempDF$Concentration))+
-      theme(axis.title.x=element_blank(),
-            axis.text.x=element_blank(),
-            axis.ticks.x=element_blank(),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black')
-      )
-  }else{
-    p1 <- p1+geom_line(aes(y=PTA, group = Tissue, color = Tissue), linetype=1, linewidth=1)+
-      geom_point(aes(y=PTA,group = Tissue, color = Tissue), size=2)+
-      xlab("")+
-      ylab("PTA (%)")+
-      ylim(0,100)+
-      theme_bw()+
-      # theme(
-      #   legend.position = "None"
-      # )+
-      theme(legend.text=element_text(size=12), legend.box.margin = margin(t = -50))+
-      theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-      guides(color = guide_legend(title = "Efficacy threshold"))+
-      xlim(0, max(tempDF$Concentration))+
-      theme(axis.title.x=element_blank(),
-            axis.text.x=element_blank(),
-            axis.ticks.x=element_blank(),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black')
-      )
-  }
-  
-  widthTemp <- max(tempDF$Concentration)/20
-  tempHist <- controlFlow$ecHist[[testDF$drugNo]]
-  if(controlFlow$ecSelect == "EC50"){
-    tempHist <- controlFlow$ec50Hist[[testDF$drugNo]]
-  }
-  # tempDF$Concentration limits the performance
-  tempHist <- tempHist[tempHist$value <= max(tempDF$Concentration), ]
-  p2 <- ggplot()+
-    geom_histogram(data = tempHist,binwidth= widthTemp,position = "identity",
-                   aes(value,y = after_stat(count)),alpha = 0.2)+
-    theme_bw()+
-    xlim(0, max(tempDF$Concentration))+
-    theme(legend.position = "none")+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12)
-    )+
-    xlab(paste0(controlFlow$ecSelect, " (mg/L)"))
-  max_bin <- max(ggplot_build(p2)$data[[1]]$count)
-  p2 <- p2 + ylim(0, max_bin+5)
-  
-  return(plot_grid(p1,p2, align = "hv", ncol = 1, rel_heights = c(3/4, 1/4)))
-}
-
-ptaTable <- function(testDF, controlFlow){
-  tempTable <- (testDF$ptaMinMax)
-  
-  rltTab <- c()
-  if("Tissue" %in% colnames(tempTable)){
-    rltTab$Site <- unique(tempTable$Tissue)
-  }else{
-    rltTab$Site <- "Plasma"
-  }
-  
-  rltTab[[paste0("Min",controlFlow$ecSelect, " (mg/L)")]] <- tempTable$Concentration[seq(1,nrow(tempTable),2)]
-  rltTab[[paste0("MaxPTA (%)")]] <- tempTable$PTA[seq(1,nrow(tempTable),2)]
-  rltTab[[paste0("Max",controlFlow$ecSelect, " (mg/L)")]] <- tempTable$Concentration[seq(2,nrow(tempTable),2)]
-  rltTab[[paste0("MinPTA (%)")]] <- tempTable$PTA[seq(2,nrow(tempTable),2)]
-  rltTab$Target <- unique(tempTable$Threshold)
-  
-  rltTab <- as_tibble(rltTab)
-  return(rltTab)
-}
 
 # Define server logic required to draw a histogram
 server <- function(input, output, session) {
+  
   controlFlow <- reactiveValues(
     ecHist = list(),
     ec50Hist = list(),
@@ -235,6 +9,7 @@ server <- function(input, output, session) {
     currentDR = list(),
     loadModel = list(),
     drugRecord = list(),
+    covRecord = list(),
     treatmentRecord = list(),
     drugTable = list()
   )
@@ -249,6 +24,7 @@ server <- function(input, output, session) {
   controlFlow$vdss <- reactiveValues()
   controlFlow$cl <- reactiveValues()
   controlFlow$fbio <- reactiveValues()
+  controlFlow$ka <- reactiveValues()
   controlFlow$proteinBinding <- reactiveValues()
   # controlFlow$ecRecord <- reactiveValues()
   # controlFlow$ecHist <- reactiveValues() # this is parameter containing EC90 values
@@ -279,7 +55,19 @@ server <- function(input, output, session) {
   #All database initilisation; used to be in observe()
   initialDB <- observe({
     controlFlow$virusList <- dbReadTable(pppDB, "Virus_Info")
-    
+    if(!pyDetect){
+      tryCatch({
+        py_require(c("qsprpred==3.0.2", "ml2json==0.3.2"), python_version = "3.10.14")
+        use_condaenv("pkpredict")
+        calcpk <- import("calculate_pk")
+        pyDetect <- TRUE
+        },
+        error = function(e) {
+          pyDetect <- FALSE
+          showNotification(paste("Warning: cannot find the python environment. The function of the new drug PK prediction will be limited."), duration = 15, type = "warning", session = session)
+          return(NULL)  # return something safe
+        })
+    }
     #virus name
     virusName <- paste(controlFlow$virusList$Virus.Name,"(",controlFlow$virusList$Virus,")")
     virusFamily <- controlFlow$virusList$Virus.Family %>% unique
@@ -302,130 +90,28 @@ server <- function(input, output, session) {
     controlFlow$covariateRef <- read_excel(path = "Data/covariate_PPP.xlsx", sheet = 1)
     controlFlow$covariateList <- c("WGT")
     
+    # cancel the block spinner and load the update list
+    remove_start_up()
+    showModal(modalDialog(
+      title = "Update Sept 15:",
+      h5("PPP-COMPUTE has been loaded. The latest update is:"),
+      HTML("<ul>
+        <li>Fix several reported bugs; </li>
+        <li>Fix the isolation bugs on the result display; </li>
+        <li>Combine the 'IV Bolus' and 'IV Infusion'. Replacing with 'IV';</li>
+        <li>Add the 'EC50 Selection' in 'Mechanistic Model' panel in the sidebar. Adapt the simulation of PTA, viral dynamics and clinical trials;</li>
+        <li>Check the generic TCL model and it reacts correctly corresponding to the PK simulation. </li>
+      </ul>"),
+      
+      footer = tagList(
+        modalButton("Cancel")
+      ),
+      easyClose = TRUE,
+      size = "l"
+    ))
     #once it is finished, destroy this observer
     initialDB$destroy()
   })
-  
-  observeEvent(input$drugNameInput, {
-
-    if(input$drugNameInput != input$virusInput){
-      drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==input$drugNameInput,]
-      controlFlow$drugTable <- drugTable
-      pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==input$drugNameInput,]
-      pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==input$drugNameInput,]
-      ecParameter <- controlFlow$icTable[controlFlow$icTable$Name==input$drugNameInput,]
-      
-      controlFlow$vdss <- NA
-      if(nrow(pkParameter)!=0){
-        controlFlow$vdss <- pkParameter$volume_of_distribution[1]
-        controlFlow$omega[1] <- var(log(pkParameter$volume_of_distribution))
-      }
-      controlFlow$cl <- NA
-      if(nrow(pkParameter)!=0){
-        controlFlow$cl <- pkParameter$clearance[1]
-        controlFlow$omega[2] <- var(log(pkParameter$clearance))
-      }
-      if(all(is.na(controlFlow$omega))){
-        controlFlow$omega <- c(0.2^2, 0.2^2)
-      }
-      controlFlow$fbio <- NA
-      controlFlow$proteinBinding <- NA
-      if(nrow(pkOtherParameter)!=0){
-        controlFlow$fbio <- pkOtherParameter$Bioavailability[1]
-        controlFlow$proteinBinding <- pkOtherParameter$Protein_binding[1]
-      }
-      
-      updateNumericInput(session = session, inputId = "vdss", value = controlFlow$vdss)
-      updateNumericInput(session = session, inputId = "cl", value = controlFlow$cl)
-      updateNumericInput(session = session, inputId = "FBio", value = controlFlow$fbio)
-      updateNumericInput(session = session, inputId = "proteinBinding", value = controlFlow$proteinBinding)
-      #update the pk/pd parameters
-      choiceList <- c(50000)
-      ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput & ecParameter$standard_units == 'nM'),]
-      ecParameter <- na.omit(ecParameter)
-
-      if(nrow(ecParameter)!=0){
-        choiceList <- median(ecParameter$standard_value)
-        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50
-        #sanity check
-        for(i in 1:nrow(ecParameter)){
-          if(grepl("ug", ecParameter[i,]$standard_units)){
-            ecParameter[i,]$value <- ecParameter[i,]$standard_value
-          }
-        }
-        
-        controlFlow$ec50Hist <- ecParameter
-        
-        ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90
-        controlFlow$ecHist <- ecParameter
-        
-        tempRange <- c()
-        if(is.na(input$virusInput) || input$virusInput==""){
-          tempRange[[1]] <- ecParameter
-        }else{
-          tempRange <- ecParameter %>% group_by(Virus) %>% group_split
-        }
-        
-        tempStart <- c()
-        tempEnd <- c()
-        tempVirus <- c()
-        for(z in 1:length(tempRange)){
-          #change ec50 to ec90
-          tempStart <- append(tempStart, min(tempRange[[z]]$value))
-          tempEnd <- append(tempEnd, max(tempRange[[z]]$value))
-          tempVirus <- append(tempVirus, unique(tempRange[[z]]$Virus))
-        }
-        
-        dataRanges <- data.frame(
-          from=tempStart,
-          to=tempEnd,
-          Virus = tempVirus
-        )
-        controlFlow$ecRecord <- dataRanges
-      }
-      updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
-      
-      #Add the drug dosing regimen from the dataset 04-10-2025
-      #The initial dosing regimen will be updated before selecting a drug
-      controlFlow$currentDR <- controlFlow$refDR
-      
-      if(nrow(controlFlow$dosingRegimen)>0){
-        tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == input$drugNameInput,]
-        print(tempDR)
-        if(isTruthy(tempDR)){
-          if(nrow(tempDR)<=0){
-            #update all back to initial currentDR
-            for (tabNo in 1:(rv$keep_track)){
-              #update the dosing regimen
-              updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR$initial_dose)
-              updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR$duration)
-              updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR$maintain_dose)
-              updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
-            }
-            
-            return()
-          }
-          #update the dosing regimen from the dataset
-          controlFlow$currentDR <- data.frame(initial_dose = floor(max(tempDR$load.dose%>% as.numeric)/70.0), 
-                                              maintain_dose = floor(max(tempDR$main.dose%>% as.numeric)/70.0), 
-                                              dosing_interval = max(tempDR$dose.int), 
-                                              duration = max(tempDR$duration))
-        }
-        #update the new dosing regimen
-        for (tabNo in 1:(rv$keep_track)){
-          #update the dosing regimen
-          updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR$initial_dose)
-          updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR$duration)
-          updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR$maintain_dose)
-          updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR$dosing_interval)
-        }
-      }
-      print(controlFlow$currentDR)
-      
-    }
-    
-  },ignoreInit = TRUE)
-  
 
   # The observer of viral family input; User control logic starting from here
   ## Section Viral Family and Virus Selection
@@ -441,7 +127,7 @@ server <- function(input, output, session) {
     }
     updateSelectizeInput(session, inputId = "virusInput", choices = c("Select Virus"="","New Virus" = NA,virusUpdateList))
     if(input$virusFamilyInput == "Coronaviridae"){
-      controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default","Mod_Esmaeili_2024")
+      controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default", "Mod_Esmaeili_2024")
     }else{
       controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default")
     }
@@ -469,7 +155,7 @@ server <- function(input, output, session) {
     # Update the first drug tab; Starting from the second tab, add the dynamic id
     # All initial drug will be consist with the first tab
     lapply(paste0('drugNameInput', c(1:rvDrug$keep_track)), function(id){
-      updateSelectizeInput(inputId = id, session = session,choices = c(sort(unique(controlFlow$displayTable$Name))),server = TRUE, selected = "")
+      updateSelectizeInput(inputId = id, session = session,choices = c("New Drug",sort(unique(controlFlow$displayTable$Name))),server = TRUE, selected = "")
     })
 
     # Querying the following information and preparing for the drug Listener
@@ -501,9 +187,9 @@ server <- function(input, output, session) {
     
     # Update the model library if model switch is true
     for(tabNo in 1:rvDrug$keep_track){
-      if(input[[paste0("modelSwitch", tabNo)]]){
+      if(isolate(input[[paste0("modelSwitch", tabNo)]])){
         
-        presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input[[paste0("drugNameInput",tabNo)]], ]
+        presentList <- controlFlow$popModel[controlFlow$popModel$drug ==isolate(input[[paste0("drugNameInput",tabNo)]]), ]
         updateSelectizeInput(session = session, inputId = paste0('modelSelection', tabNo), choices = c("Select Model"="", presentList$file_name),server = TRUE)
       }
     }
@@ -516,12 +202,12 @@ server <- function(input, output, session) {
     buttons <- paste0("drugNameInput",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
     selectTab <- as.numeric(readr::parse_number(input$dosePanel))
-    if(!input[[paste0("doseControl_", selectTab)]]){
+    if(!isolate(input[[paste0("doseControl_", selectTab)]])){
       # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
       output[[paste0("ld_", selectTab)]] <- renderUI({
         numericInput((paste0("init1_1_", selectTab)), HTML("Loading Dose (mg): <br/><br/>"), value = controlFlow$currentDR$initial_dose*input$bw, min = 0, max = 30, step = 1)
@@ -536,85 +222,151 @@ server <- function(input, output, session) {
     }
 
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
-    if(rvDrug$keep_track>=1){
-      # Starting with the selected tab
-
-      drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-      controlFlow$drugTable[[tabNo]] <- drugTable
-      pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-      pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-      ecParameter <- controlFlow$icTable[controlFlow$icTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-
-      # 07/21: Make the rest parameters totally local; Avoid affecting the other drug tab
-      vdss <- NA
-      if(nrow(pkParameter)!=0){
-        vdss <- pkParameter$volume_of_distribution[1]
-        controlFlow$omega[[tabNo]][1] <- var(log(pkParameter$volume_of_distribution))
+    if(isolate(input[[paste0("drugNameInput", tabNo)]])=="New Drug"){
+      if(pyDetect == FALSE){
+        showNotification(paste("Warning: cannot find the python environment. The function of the new drug PK prediction will be limited."), duration = 15, type = "warning", session = session)
+        return()
       }
-      cl <- NA
-      if(nrow(pkParameter)!=0){
-        cl <- pkParameter$clearance[1]
-        controlFlow$omega[[tabNo]][2] <- var(log(pkParameter$clearance))
+      
+      if(controlFlow$currentDrugTab == tabNo || triggers$removeDrug == TRUE){
+        controlFlow$currentDrugTab <- 0
+        triggers$removeDrug <- FALSE
+        return()
       }
-      if(all(is.na(controlFlow$omega[[tabNo]]))){
-        controlFlow$omega[[tabNo]] <- c(0.2^2, 0.2^2)
-      }
-      fbio <- NA
-      proteinBinding <- NA
-      if(nrow(pkOtherParameter)!=0){
-        fbio <- pkOtherParameter$Bioavailability[1]
-        proteinBinding <- pkOtherParameter$Protein_binding[1]
-      }
-
-      updateNumericInput(session = session, inputId = paste0("vdss",tabNo), value = vdss)
-      updateNumericInput(session = session, inputId = paste0("cl",tabNo), value = cl)
-      updateNumericInput(session = session, inputId = paste0("FBio",tabNo), value = fbio)
-      updateNumericInput(session = session, inputId = paste0("proteinBinding",tabNo), value = proteinBinding)
-      #update the pk/pd parameters
-      choiceList <- c(50000)
-      ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input[[paste0("drugNameInput", tabNo)]] & ecParameter$standard_units == 'nM'),]
-      ecParameter <- na.omit(ecParameter)
-
-      if(nrow(ecParameter)!=0){
-        choiceList <- median(ecParameter$standard_value)
-        ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50, with the unit mg
-        #sanity check
-        # if the ic50/ec50 is mu gram then it needs an extra 1e3
-        for(i in 1:nrow(ecParameter)){
-          if(grepl("ug", ecParameter[i,]$standard_units)){
-            ecParameter[i,]$value <- ecParameter[i,]$standard_value/1e3
+      
+      showModal(modalDialog(
+        title = "New Drug Information",
+        # Dynamically generate numericInput fields
+        uiOutput(paste0("newDrugInput", tabNo)), # Current modal is unique and 
+        footer = tagList(
+          modalButton("Cancel"),
+          actionButton("submit_newDrug", "Submit")
+        ),
+        easyClose = TRUE,size = "l"
+      ))
+      
+      # Render numeric inputs
+      output[[paste0("newDrugInput", tabNo)]]<- renderUI({
+        
+        # Dynamically show the model description
+        ndList <- tagList(
+          fluidRow(
+            column(12,
+                   textAreaInput(paste0("smiles", tabNo), "Enter SMILES for the New Drug:", rows = 5, width = '100%'),
+            )
+          ),
+          hr(),
+          fluidRow(
+            column(12,
+                   numericInput(paste0("ec50ND", tabNo), "In-vitro EC50 (mg/L) for the New Drug:", value = 0, min = 0, width = '100%')
+                   
+            )
+          )
+        )
+        
+        return(ndList)
+        
+      })
+    }else{
+      if(rvDrug$keep_track>=1){
+        # Change back to the original selection of the administration route; in case previously use model library or new drug to limit the route selection
+        updateSelectizeInput(session = session, paste0("administrationRouteSelection", tabNo), choices = c("Intravenous" = "IV", "Oral"), selected = "IV")
+        
+        drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        controlFlow$drugTable[[tabNo]] <- drugTable
+        pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        ecParameter <- controlFlow$icTable[controlFlow$icTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        
+        # 07/21: Make the rest parameters totally local; Avoid affecting the other drug tab
+        vdss <- NA
+        if(nrow(pkParameter)!=0){
+          vdss <- round(pkParameter$volume_of_distribution[1], digits = 3)
+          controlFlow$omega[[tabNo]][1] <- var(log(pkParameter$volume_of_distribution))
+        }
+        cl <- NA
+        if(nrow(pkParameter)!=0){
+          cl <- round(pkParameter$clearance[1], digits = 3)
+          controlFlow$omega[[tabNo]][2] <- var(log(pkParameter$clearance))
+        }
+        if(all(is.na(controlFlow$omega[[tabNo]]))){
+          controlFlow$omega[[tabNo]] <- c(0.2^2, 0.2^2)
+        }
+        fbio <- NA
+        if(nrow(pkOtherParameter)!=0){
+          fbio <- round(pkOtherParameter$Bioavailability[1], digits = 3)
+        }else{
+          if(nrow(pkParameter)!=0){
+            fbio <- round(pkParameter$bioavailability[1]*100, digits = 3)
           }
         }
-
-        controlFlow$ec50Hist[[tabNo]] <- ecParameter
-        ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90, with the unit mg
-        controlFlow$ecHist[[tabNo]] <- ecParameter
-
-        tempRange <- c()
-        if(is.na(input$virusInput) || input$virusInput==""){
-          tempRange[[1]] <- ecParameter
+        proteinBinding <- NA
+        ka <- NA
+        if(nrow(pkParameter)!=0){
+          proteinBinding <- round((1-pkParameter$Rb[1])*100, digits = 3)
+          ka <- round(pkParameter$ka[1], digits = 3)
+        }
+        controlFlow$fbio <- fbio
+        controlFlow$ka <- ka
+        
+        updateNumericInput(session = session, inputId = paste0("vdss",tabNo), value = vdss)
+        updateNumericInput(session = session, inputId = paste0("cl",tabNo), value = cl)
+        updateNumericInput(session = session, inputId = paste0("FBio",tabNo), value = fbio)
+        updateNumericInput(session = session, inputId = paste0("proteinBinding",tabNo), value = proteinBinding)
+        updateNumericInput(session = session, inputId = paste0("ka",tabNo), value = ka)
+        #update the pk/pd parameters
+        choiceList <- c(50000)
+        ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==isolate(input[[paste0("drugNameInput", tabNo)]]) & ecParameter$standard_units == 'nM'),]
+        ecParameter <- na.omit(ecParameter)
+        
+        if(nrow(ecParameter)!=0){
+          choiceList <- median(ecParameter$standard_value)
+          ecParameter$value <- as.numeric(ecParameter$standard_value)*drugTable$full_MW[1]/1e3/1e3 # now is output EC50, with the unit mg
+          #sanity check
+          # if the ic50/ec50 is mu gram then it needs an extra 1e3
+          for(i in 1:nrow(ecParameter)){
+            if(grepl("ug", ecParameter[i,]$standard_units)){
+              ecParameter[i,]$value <- ecParameter[i,]$standard_value/1e3
+            }
+          }
+          
+          controlFlow$ec50Hist[[tabNo]] <- ecParameter
+          ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90, with the unit mg
+          controlFlow$ecHist[[tabNo]] <- ecParameter
+          
+          tempRange <- c()
+          if(is.na(input$virusInput) || input$virusInput==""){
+            tempRange[[1]] <- ecParameter
+          }else{
+            tempRange <- ecParameter %>% group_by(Virus) %>% group_split
+          }
+          
+          tempStart <- c()
+          tempEnd <- c()
+          tempVirus <- c()
+          for(z in 1:length(tempRange)){
+            #change ec50 to ec90
+            tempStart <- append(tempStart, min(tempRange[[z]]$value))
+            tempEnd <- append(tempEnd, max(tempRange[[z]]$value))
+            tempVirus <- append(tempVirus, unique(tempRange[[z]]$Virus))
+          }
+          
+          dataRanges <- data.frame(
+            from=tempStart,
+            to=tempEnd,
+            Virus = tempVirus
+          )
+          controlFlow$ecRecord[[tabNo]] <- dataRanges
         }else{
-          tempRange <- ecParameter %>% group_by(Virus) %>% group_split
-        }
-
-        tempStart <- c()
-        tempEnd <- c()
-        tempVirus <- c()
-        for(z in 1:length(tempRange)){
-          #change ec50 to ec90
-          tempStart <- append(tempStart, min(tempRange[[z]]$value))
-          tempEnd <- append(tempEnd, max(tempRange[[z]]$value))
-          tempVirus <- append(tempVirus, unique(tempRange[[z]]$Virus))
-        }
-
-        dataRanges <- data.frame(
-          from=tempStart,
-          to=tempEnd,
-          Virus = tempVirus
-        )
-        controlFlow$ecRecord[[tabNo]] <- dataRanges
-      }else{
-        controlFlow$ec50Hist[[tabNo]] <- data.frame(chembl_id = character(),
+          controlFlow$ec50Hist[[tabNo]] <- data.frame(chembl_id = character(),
+                                                      Name = character(),
+                                                      standard_type = character(),
+                                                      standard_value = double(), 
+                                                      standard_units = character(),      
+                                                      Virus = character(),                                            
+                                                      Virus.Name = character(),   
+                                                      value = double())
+          controlFlow$ecHist[[tabNo]] <- data.frame(chembl_id = character(),
                                                     Name = character(),
                                                     standard_type = character(),
                                                     standard_value = double(), 
@@ -622,99 +374,154 @@ server <- function(input, output, session) {
                                                     Virus = character(),                                            
                                                     Virus.Name = character(),   
                                                     value = double())
-        controlFlow$ecHist[[tabNo]] <- data.frame(chembl_id = character(),
-                                                  Name = character(),
-                                                  standard_type = character(),
-                                                  standard_value = double(), 
-                                                  standard_units = character(),      
-                                                  Virus = character(),                                            
-                                                  Virus.Name = character(),   
-                                                  value = double())
-      }
-      # updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
-
-      #Add the drug dosing regimen from the dataset 04-10-2025
-      #The initial dosing regimen will be updated before selecting a drug
-      controlFlow$currentDR[[tabNo]] <- controlFlow$refDR
-
-      if(nrow(controlFlow$dosingRegimen)>0){
-        tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == input[[paste0("drugNameInput",tabNo)]],]
-        if(isTruthy(tempDR)){
-          if(nrow(tempDR)<=0){
-            # showNotification(paste("Warning: Recommended dosing regimen for ",  input[[paste0("drugNameInput",tabNo)]]," cannot be found. The default value has been filled."), duration = 15, type = "error", session = session)
-            return()
+        }
+        # updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
+        
+        #Add the drug dosing regimen from the dataset 04-10-2025
+        #The initial dosing regimen will be updated before selecting a drug
+        controlFlow$currentDR[[tabNo]] <- controlFlow$refDR
+        
+        if(nrow(controlFlow$dosingRegimen)>0){
+          tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == isolate(input[[paste0("drugNameInput",tabNo)]]),]
+          if(isTruthy(tempDR)){
+            if(nrow(tempDR)<=0){
+              # showNotification(paste("Warning: Recommended dosing regimen for ",  isolate(input[[paste0("drugNameInput",tabNo)]])," cannot be found. The default value has been filled."), duration = 15, type = "error", session = session)
+              return()
+            }
+            #update the dosing regimen from the dataset
+            controlFlow$currentDR[[tabNo]] <- data.frame(initial_dose = floor(max(tempDR$load.dose%>% as.numeric)/70.0),
+                                                         maintain_dose = floor(max(tempDR$main.dose%>% as.numeric)/70.0),
+                                                         dosing_interval = max(tempDR$dose.int),
+                                                         duration = max(tempDR$duration))
           }
-          #update the dosing regimen from the dataset
-          controlFlow$currentDR[[tabNo]] <- data.frame(initial_dose = floor(max(tempDR$load.dose%>% as.numeric)/70.0),
-                                              maintain_dose = floor(max(tempDR$main.dose%>% as.numeric)/70.0),
-                                              dosing_interval = max(tempDR$dose.int),
-                                              duration = max(tempDR$duration))
+          #update the new dosing regimen
+          for (tabNo in 1:(rv$keep_track)){
+            #update the dosing regimen
+            updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$initial_dose)
+            updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$duration)
+            updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$maintain_dose)
+            updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$dosing_interval)
+          }
         }
-        #update the new dosing regimen
-        for (tabNo in 1:(rv$keep_track)){
-          #update the dosing regimen
-          updateNumericInput(inputId = paste0("init1_1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$initial_dose)
-          updateNumericInput(inputId = paste0("D1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$duration)
-          updateNumericInput(inputId = paste0("amt1_1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$maintain_dose)
-          updateNumericInput(inputId = paste0("ii1_", tabNo), session = session,value = controlFlow$currentDR[[tabNo]]$dosing_interval)
+        
+        # Check the model switch if the drug change
+        if(isTruthy(isolate(input[[paste0("modelSwitch", tabNo)]]))){
+          if(isolate(input[[paste0("modelSwitch", tabNo)]]) == TRUE){
+            
+            presentList <- controlFlow$popModel[controlFlow$popModel$drug ==isolate(input[[paste0("drugNameInput",tabNo)]]), ]
+            updateSelectizeInput(session = session, inputId = paste0('modelSelection', tabNo), choices = c("Select Model"="", presentList$file_name),server = TRUE)
+          }
         }
-      }
-
-      # Check the model switch if the drug change
-      if(isTruthy(input[[paste0("modelSwitch", tabNo)]])){
-        if(input[[paste0("modelSwitch", tabNo)]] == TRUE){
-          
-          presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input[[paste0("drugNameInput",tabNo)]], ]
-          updateSelectizeInput(session = session, inputId = paste0('modelSelection', tabNo), choices = c("Select Model"="", presentList$file_name),server = TRUE)
-        }
-      }
-
-    } # end of the first if input$drugNameInput != input$virusInput
-
+        
+      } # end of the first if input$drugNameInput != input$virusInput
+    }
   },ignoreInit = TRUE)
+  
+  # ## Calculating the new drug SMILES
+  observeEvent(input$submit_newDrug, {
+    
+    tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
+    
+    # Collect values from each numeric input
+    tempSMILE <- isolate(input[[paste0("smiles", tabNo)]])
+    tempEC50 <- isolate(input[[paste0("ec50ND", tabNo)]]) # this has to be an non-0 values
+    
+    smiles_list <- gsub("@", "", tempSMILE)
+    result <- tryCatch({calcpk$calculate_pk(list(smiles_list), N_CPU = as.integer(1))},
+                       error = function(e) {
+                         showNotification(paste("Error: we cannot find the pharmacokinetic parameters according to the input SMILE, please try another one."), duration = 15, type = "error", session = session)
+                         return(NULL)  # return something safe
+                       })
+    if(!is.null(result)){
+      updateNumericInput(session = session, paste0("proteinBinding",tabNo), value = round(100-result$FU*100, 1))
+      updateNumericInput(session = session, paste0("vdss",tabNo), value = round(10^(result$VDSS)*70, 3))#L<-log10(L/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
+      updateNumericInput(session = session, paste0("cl",tabNo), value = round(10^(result$CL)*60/1000*70, 3))#L/h<-log(mL/min/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
+      updateSelectizeInput(session = session, paste0("administrationRouteSelection", tabNo), choices = c("Intravenous"="IV"), selected = "IV")#fix to IV
+      
+      showNotification(paste("Notification: The parameter of the new drug SMILES has been used to predict the pharmacokinetic parameters."), duration = 15, type = "message", session = session)
+    }
+   
+    removeModal()
+  })
   
   # This modelSwitch is only available for all drug tabs
   observeEvent(eventExpr = {
     buttons <- paste0("modelSwitch",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
 
-    if(input[[paste0("modelSwitch", tabNo)]] == FALSE){
-      if(input[[paste0("drugNameInput", tabNo)]] != input$virusInput){
-        drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-        pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-        pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==input[[paste0("drugNameInput", tabNo)]],]
-        ecParameter <- controlFlow$icTable[controlFlow$icTable$Name==input[[paste0("drugNameInput", tabNo)]],]
+    if(isolate(input[[paste0("modelSwitch", tabNo)]]) == FALSE){
+      if(isolate(input[[paste0("drugNameInput", tabNo)]]) != isolate(input$virusInput)){
+        drugTable <- controlFlow$displayTable[controlFlow$displayTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+        ecParameter <- controlFlow$icTable[controlFlow$icTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
         
+        # vdss <- NA
+        # if(nrow(pkParameter)!=0){
+        #   vdss <- pkParameter$volume_of_distribution[1]
+        #   controlFlow$omega[[tabNo]][1] <- var(log(pkParameter$volume_of_distribution))
+        # }
+        # cl <- NA
+        # if(nrow(pkParameter)!=0){
+        #   cl <- pkParameter$clearance[1]
+        #   controlFlow$omega[[tabNo]][2] <- var(log(pkParameter$clearance))
+        # }
+        # if(all(is.na(controlFlow$omega[[tabNo]]))){
+        #   controlFlow$omega[[tabNo]] <- c(0.2^2, 0.2^2)
+        # }
+        # fbio <- NA
+        # proteinBinding <- NA
+        # if(nrow(pkOtherParameter)!=0){
+        #   fbio <- pkOtherParameter$Bioavailability[1]
+        #   proteinBinding <- pkOtherParameter$Protein_binding[1]
+        # }
+        # 
+        # updateNumericInput(session = session, inputId = paste0("vdss", tabNo), value = vdss)
+        # updateNumericInput(session = session, inputId = paste0("cl", tabNo), value = cl)
+        # updateNumericInput(session = session, inputId = paste0("FBio", tabNo), value = fbio)
+        # updateNumericInput(session = session, inputId = paste0("proteinBinding", tabNo), value = proteinBinding)
         vdss <- NA
         if(nrow(pkParameter)!=0){
-          vdss <- pkParameter$volume_of_distribution[1]
+          vdss <- round(pkParameter$volume_of_distribution[1], digits = 3)
           controlFlow$omega[[tabNo]][1] <- var(log(pkParameter$volume_of_distribution))
         }
         cl <- NA
         if(nrow(pkParameter)!=0){
-          cl <- pkParameter$clearance[1]
+          cl <- round(pkParameter$clearance[1], digits = 3)
           controlFlow$omega[[tabNo]][2] <- var(log(pkParameter$clearance))
         }
         if(all(is.na(controlFlow$omega[[tabNo]]))){
           controlFlow$omega[[tabNo]] <- c(0.2^2, 0.2^2)
         }
         fbio <- NA
-        proteinBinding <- NA
         if(nrow(pkOtherParameter)!=0){
-          fbio <- pkOtherParameter$Bioavailability[1]
-          proteinBinding <- pkOtherParameter$Protein_binding[1]
+          fbio <- round(pkOtherParameter$Bioavailability[1], digits = 3)
+        }else{
+          if(nrow(pkParameter)!=0){
+            fbio <- round(pkParameter$bioavailability[1]*100, digits = 3)
+          }
         }
+        proteinBinding <- NA
+        ka <- NA
+        if(nrow(pkParameter)!=0){
+          proteinBinding <- round((1-pkParameter$Rb[1])*100, digits = 3)
+          ka <- round(pkParameter$ka[1], digits = 3)
+        }
+        # controlFlow$fbio <- fbio
+        # controlFlow$ka <- ka
         
-        updateNumericInput(session = session, inputId = paste0("vdss", tabNo), value = vdss)
-        updateNumericInput(session = session, inputId = paste0("cl", tabNo), value = cl)
-        updateNumericInput(session = session, inputId = paste0("FBio", tabNo), value = fbio)
-        updateNumericInput(session = session, inputId = paste0("proteinBinding", tabNo), value = proteinBinding)
+        updateNumericInput(session = session, inputId = paste0("vdss",tabNo), value = vdss)
+        updateNumericInput(session = session, inputId = paste0("cl",tabNo), value = cl)
+        updateNumericInput(session = session, inputId = paste0("FBio",tabNo), value = fbio)
+        updateNumericInput(session = session, inputId = paste0("proteinBinding",tabNo), value = proteinBinding)
+        updateNumericInput(session = session, inputId = paste0("ka",tabNo), value = ka)
+        
         #update the pk/pd parameters
         choiceList <- c(50000)
         ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==input$drugNameInput & ecParameter$standard_units == 'nM'),]
@@ -781,16 +588,16 @@ server <- function(input, output, session) {
     buttons <- paste0("modelSelection",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     
-    if(input[[paste0("modelSwitch", tabNo)]]==FALSE){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]])==FALSE){
       return()
     }
-    modName <- paste0("./Model/mod_", input[[paste0('modelSelection', tabNo)]],".R")
+    modName <- paste0("./Model/mod_", isolate(input[[paste0('modelSelection', tabNo)]]),".R")
     modName <- gsub(" ", "", modName)  
     if(modName!="./Model/mod_.R"){
       source(modName)
@@ -799,6 +606,7 @@ server <- function(input, output, session) {
       tempMod$mod_params <- mod_params
       tempMod$mod_settings <- mod_settings
       tempMod$mod_unit <- mod_unit
+      tempMod$mod <- mod$model %>% as.character
       controlFlow$loadModel[[tabNo]] <- tempMod
     }else{
       return()
@@ -806,12 +614,9 @@ server <- function(input, output, session) {
     
     if(exists("mod_params") && exists("mod_meta")){
       #If the user selected the drug and the corresponding Model, then he supposes not to modify the model
-      selectOption <- switch(controlFlow$loadModel[[tabNo]]$mod_meta$route, "Oral" = "Oral", "IV" = "IV Bolus", "Oral and IV" = c("IV Bolus", "Oral"))
+      selectOption <- switch(controlFlow$loadModel[[tabNo]]$mod_meta$route, "Oral" = "Oral", "IV" = "Intravenous", "Oral and IV" = c("Intravenous", "Oral"))
       updateSelectizeInput(session = session, paste0("administrationRouteSelection", tabNo), choices = selectOption, selected = selectOption[1])
 
-      output$covariateList <- renderUI({
-        controlFlow$loadModel[[tabNo]]$mod_settings$covariate$name
-      })
     }
     
     controlFlow$covariateList <- append(controlFlow$covariateList, unlist(controlFlow$loadModel[[tabNo]]$mod_settings$covariate$name))
@@ -819,84 +624,89 @@ server <- function(input, output, session) {
     
     output$covariateList <- renderUI({
       tempCov <- controlFlow$covariateRef[controlFlow$covariateRef$UniqueCov %in% controlFlow$covariateList,]
-      tempCov <- tempCov[tempCov$StandardCov != "BW",] # get rid of the body weight as it will be there
+      tempCov <- tempCov[tempCov$StandardCov != "bw",] # get rid of the body weight as it will be there
       tempCov <- tempCov[!duplicated(tempCov$StandardName), ]
-      tempCov <- lapply(1:nrow(tempCov), function(p) {
-        num_input <- c()
-        if(isTruthy(as.numeric(tempCov$StandardValue[p]))){
-          if(isTruthy(tempCov$StandardUnit[p])){
-            num_input <- numericInput(
-              inputId = paste0(tempCov$StandardName[p], tabNo),
-              label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
-              value = as.numeric(tempCov$StandardValue[p]),
-              min = 1,
-              max = as.numeric(tempCov$StandardValue[p])*10
+      covList <- tagList()
+      if(nrow(tempCov)!=0){
+        tempCov <- lapply(1:nrow(tempCov), function(p) {
+          num_input <- c()
+          if(isTruthy(as.numeric(tempCov$StandardValue[p]))){
+            if(isTruthy(tempCov$StandardUnit[p])){
+              print(paste0(tempCov$StandardName[p]))
+              num_input <- numericInput(
+                inputId = paste0(tempCov$StandardCov[p]),
+                label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
+                value = as.numeric(tempCov$StandardValue[p]),
+                min = 1,
+                max = as.numeric(tempCov$StandardValue[p])*10
+              )
+            }else{
+              num_input <- numericInput(
+                inputId = paste0(tempCov$StandardCov[p]),
+                label = paste0(tempCov$StandardName[p]),
+                value = as.numeric(tempCov$StandardValue[p]),
+                min = 1,
+                max = as.numeric(tempCov$StandardValue[p])*10
+              )
+            }
+            
+          }else{
+            if(isTruthy(tempCov$StandardUnit[p])){
+              num_input <- textInput(
+                inputId = paste0(tempCov$StandardCov[p]),
+                label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
+                value = (tempCov$StandardValue[p])
+              )
+            }else{
+              num_input <- textInput(
+                inputId = paste0(tempCov$StandardCov[p]),
+                label = paste0(tempCov$StandardName[p]),
+                value = (tempCov$StandardValue[p])
+              )
+            }
+          }
+          # num_input$children[[2]]$attribs$disabled <- "disabled"
+          return(num_input)
+        })
+        
+        nCov <- length(tempCov)
+        n_halfCov <- ceiling(nCov / 2)
+        
+        if(nCov!=0){
+          if(nCov == 1){
+            covList <- tagList(
+              
+              br(),
+              fluidRow(
+                column(12,
+                       HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
+                       
+                )
+              ),
+              fluidRow(
+                column(6, tempCov[1:n_halfCov])
+              )
             )
           }else{
-            num_input <- numericInput(
-              inputId = paste0(tempCov$StandardName[p], tabNo),
-              label = paste0(tempCov$StandardName[p]),
-              value = as.numeric(tempCov$StandardValue[p]),
-              min = 1,
-              max = as.numeric(tempCov$StandardValue[p])*10
+            covList <- tagList(
+              
+              br(),
+              fluidRow(
+                column(12,
+                       HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
+                       
+                )
+              ),
+              fluidRow(
+                column(6, tempCov[1:n_halfCov]),      # First half in left column
+                column(6, tempCov[(n_halfCov+1):nCov])   # Second half in right column
+              )
             )
           }
           
-        }else{
-          if(isTruthy(tempCov$StandardUnit[p])){
-            num_input <- textInput(
-              inputId = paste0(tempCov$StandardName[p], tabNo),
-              label = paste0(tempCov$StandardName[p]," (",  tempCov$StandardUnit[p],")"),
-              value = (tempCov$StandardValue[p])
-            )
-          }else{
-            num_input <- textInput(
-              inputId = paste0(tempCov$StandardName[p], tabNo),
-              label = paste0(tempCov$StandardName[p]),
-              value = (tempCov$StandardValue[p])
-            )
-          }
         }
-        # num_input$children[[2]]$attribs$disabled <- "disabled"
-        return(num_input)
-      })
-      
-      nCov <- length(tempCov)
-      n_halfCov <- ceiling(nCov / 2)
-      covList <- tagList()
-      if(nCov!=0){
-        if(nCov == 1){
-          covList <- tagList(
-            
-            br(),
-            fluidRow(
-              column(12,
-                     HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
-
-              )
-            ),
-            fluidRow(
-              column(6, tempCov[1:n_halfCov])
-            )
-          )
-        }else{
-          covList <- tagList(
-            
-            br(),
-            fluidRow(
-              column(12,
-                     HTML("<b style='margin-left: 15px;margin-top: 15px;margin-bottom: -20px;'>Model Covariates: </b>")
-
-              )
-            ),
-            fluidRow(
-              column(6, tempCov[1:n_halfCov]),      # First half in left column
-              column(6, tempCov[(n_halfCov+1):nCov])   # Second half in right column
-            )
-          )
-        }
-        
       }
+      
       return(tagList(c(covList)))
     })
     
@@ -907,7 +717,7 @@ server <- function(input, output, session) {
     buttons <- paste0("showModelDetail",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
@@ -920,17 +730,18 @@ server <- function(input, output, session) {
       return()
     }
     
-    if(input[[paste0("modelSwitch", tabNo)]]==FALSE){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]])==FALSE){
       return()
     }
-    if(input[[paste0('modelSelection', tabNo)]] != ""){
+    if(isolate(input[[paste0('modelSelection', tabNo)]]) != ""){
       showModal(modalDialog(
         title = "Model Details",
         # Dynamically generate numericInput fields
         uiOutput(paste0("param_inputs", tabNo)), # Current modal is unique and 
         footer = tagList(
-          modalButton("Cancel"),
-          actionButton("submit_params", "Submit")
+          modalButton("Cancel")
+          # ,
+          # actionButton("submit_params", "Submit")
         ),
         easyClose = TRUE,size = "l"
       ))
@@ -1069,19 +880,20 @@ server <- function(input, output, session) {
   observeEvent(input$Cancel, {
     removeModal()
   })
-  observeEvent(input$submit_params, {
-
-    tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
-
-    # Collect values from each numeric input
-    values <- lapply(names(controlFlow$loadModel[[tabNo]]$mod_params$theta), function(p){
-      controlFlow$loadModel[[tabNo]]$mod_params$theta[[p]] <- input[[paste0(p, tabNo)]]
-    })
-
-    showNotification(paste("Notification: The parameter of ",input[[paste0('modelSelection', tabNo)]]," has changed."), duration = 15, type = "message", session = session)
-
-    removeModal()
-  })
+  
+  # observeEvent(input$submit_params, {
+  # 
+  #   tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
+  # 
+  #   # Collect values from each numeric input
+  #   values <- lapply(names(controlFlow$loadModel[[tabNo]]$mod_params$theta), function(p){
+  #     controlFlow$loadModel[[tabNo]]$mod_params$theta[[p]] <- isolate(input[[paste0(p, tabNo)]])
+  #   })
+  # 
+  #   showNotification(paste("Notification: The parameter of ",isolate(input[[paste0('modelSelection', tabNo)]])," has changed."), duration = 15, type = "message", session = session)
+  # 
+  #   removeModal()
+  # })
 
   # Add button of Dosing Regimen for the PKPD Simulation control
   observeEvent(input$addDosingRegimen, {
@@ -1105,11 +917,13 @@ server <- function(input, output, session) {
                                column(6,
                                       uiOutput((paste0("ld_", tabNo))),
                                       numericInput((paste0("D1_", tabNo)),"Duration (day):",min = 1, max = 6, value = controlFlow$currentDR[[1]]$duration,step = 1),
-                                      numericInput((paste0("Delay1_", tabNo)),"Delay (day):",min = 0, max = 6, value = 0,step = 1)
+                                      # numericInput((paste0("Delay1_", tabNo)),"Delay (day):",min = 0, max = 6, value = 0,step = 1)
+                                      numericInput((paste0("Delay1_", tabNo)),HTML("Delay (day): <br/><br/>"),min = 0, max = 6, value = 0,step = 1)
                                )
                                ,column(6,
                                       numericInput((paste0("amt1_1_", tabNo)),"Maintenance Dose (mg/kg):", min = 0, max = 30, value = controlFlow$currentDR[[1]]$maintain_dose, step = 1),
-                                      numericInput((paste0("ii1_", tabNo)),"Dosing Interval (h):",min = 1, max = 24,value=controlFlow$currentDR[[1]]$dosing_interval, step=1)
+                                      numericInput((paste0("ii1_", tabNo)),"Dosing Interval (h):",min = 1, max = 24,value=controlFlow$currentDR[[1]]$dosing_interval, step=1),
+                                      numericInput(paste0("inf1_", tabNo),"Infusion Duration (min):",min = 0, max = 600, value = 1,step = 1)
                                )
                              )
               ),
@@ -1125,7 +939,7 @@ server <- function(input, output, session) {
     updateSelectizeInput(session = session, inputId = 'controlSelectionCT', choices = c("No Treatment", paste0("Treatment ", 1:rv$keep_track)), selected = "No Treatment")
     updateSelectizeInput(session = session, inputId = 'controlSelectionPower', choices = c("No Treatment", paste0("Treatment ", 1:rv$keep_track)), selected = "No Treatment")
     
-    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(input[[paste0("drugNameInput", x)]])}), recursive = FALSE)
+    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(isolate(input[[paste0("drugNameInput", x)]]))}), recursive = FALSE)
     lapply(1:rv$keep_track, function(x){
       updateSelectizeInput(inputId = paste0('drugControl_', x), session = session,choices = paste0("Drug ", 1:rvDrug$keep_track, ": ", flat_drug),server = TRUE)
     })
@@ -1193,19 +1007,19 @@ server <- function(input, output, session) {
     buttons <- paste0("drugNameInput",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
     #Update the model selection and the later drug selection in Treatment page
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
-    if(input[[paste0("modelSwitch", tabNo)]]==TRUE){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]])==TRUE){
       
-      presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input[[paste0("drugNameInput",tabNo)]], ]
+      presentList <- controlFlow$popModel[controlFlow$popModel$drug ==isolate(input[[paste0("drugNameInput",tabNo)]]), ]
       updateSelectizeInput(session = session, inputId = paste0('modelSelection', tabNo), choices = c("Select Model"="", presentList$file_name),server = TRUE)
     }
     
-    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(input[[paste0("drugNameInput", x)]])}), recursive = FALSE)
+    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(isolate(input[[paste0("drugNameInput", x)]]))}), recursive = FALSE)
     lapply(1:rv$keep_track, function(x){
       updateSelectizeInput(inputId = paste0('drugControl_', x), session = session,choices = paste0("Drug ", 1:rvDrug$keep_track, ": ", flat_drug),server = TRUE)
     })
@@ -1249,7 +1063,7 @@ server <- function(input, output, session) {
                 # Dynamic UI based on "modelSwitch" to select the PopPK model selection from the selected drug and virus combination.
                 conditionalPanel(paste0("input.modelSwitch",tabNo," == true"), uiOutput(paste0("modelSelectPanel", tabNo))),
                 # Selection of the administration route.
-                selectInput(paste0("administrationRouteSelection", tabNo), "Route of Administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
+                selectInput(paste0("administrationRouteSelection", tabNo), "Route of Administration", choices = c("Intravenous" = "IV", "Oral"), selected = "IV"),
                 conditionalPanel(paste0("input.modelSwitch",tabNo," == false"),
                                  # Dynamic section for the oral administration drug.
                                  uiOutput(paste0("oralPKParameter", tabNo)),
@@ -1289,8 +1103,8 @@ server <- function(input, output, session) {
     rvDrug$keep_track <- rvDrug$keep_track+1
 
     # Update the drug when add new drug tab
-    updateSelectizeInput(inputId = paste0('drugNameInput', tabNo), session = session,choices = c(sort(unique(controlFlow$displayTable$Name))),server = TRUE, selected = "")
-    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(input[[paste0("drugNameInput", x)]])}), recursive = FALSE)
+    updateSelectizeInput(inputId = paste0('drugNameInput', tabNo), session = session,choices = c("New Drug",sort(unique(controlFlow$displayTable$Name))),server = TRUE, selected = "")
+    flat_drug <- unlist(lapply(1:rvDrug$keep_track, function(x){return(isolate(input[[paste0("drugNameInput", x)]]))}), recursive = FALSE)
     lapply(1:rv$keep_track, function(x){
       updateSelectizeInput(inputId = paste0('drugControl_', x), session = session,choices = paste0("Drug ", 1:rvDrug$keep_track, ": ", flat_drug),server = TRUE)
     })
@@ -1306,11 +1120,6 @@ server <- function(input, output, session) {
       showNotification("Warning: The minimum number of drug selection is 1.", duration = 15, type = "warning", session = session)
       return()
     }
-    # print(tabNo)
-    # print(controlFlow$currentDrugTab)
-    # if(controlFlow$currentDrugTab == tabNo){
-    #   return()
-    # }
     removeTab(inputId = "multipleDrugSelection",target = paste("Drug", tabNo), session = session)
 
     rvDrug$keep_track <- rvDrug$keep_track-1
@@ -1357,9 +1166,11 @@ server <- function(input, output, session) {
              fluidRow(
                column(6,
                       numericInput("thresholdVirus", label = "Reference Viral Load", value = 1e5)
-               ),
+               )
+               ,
                column(6,
-                      numericInput("virusScaling", label = "EC50 Scaling Factor", value = 1)
+                      # numericInput("virusScaling", label = "EC50 Scaling Factor", value = 1, min = 1e-9)
+                      selectizeInput("virusECChoice", label = "EC50 Selection", choice = c("Maximum", "Median", "Minimum"), selected = "Median")
                )
              )
       )
@@ -1373,15 +1184,15 @@ server <- function(input, output, session) {
     buttons <- paste0("modelSwitch",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   },{
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     
-    if(input[[paste0("modelSwitch", tabNo)]]){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]])){
       
-      presentList <- controlFlow$popModel[controlFlow$popModel$drug ==input[[paste0("drugNameInput",tabNo)]], ]
+      presentList <- controlFlow$popModel[controlFlow$popModel$drug ==isolate(input[[paste0("drugNameInput",tabNo)]]), ]
       output[[paste0("modelSelectPanel", tabNo)]] <- renderUI({
         tagList(
           fluidRow(
@@ -1410,7 +1221,7 @@ server <- function(input, output, session) {
         )
       })
     }else{
-      updateSelectizeInput(session, paste0("administrationRouteSelection", tabNo), choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus")
+      updateSelectizeInput(session, paste0("administrationRouteSelection", tabNo), choices = c("Intravenous" = "IV", "Oral"), selected = "IV")
     }
 
   }, ignoreInit = TRUE)
@@ -1420,27 +1231,56 @@ server <- function(input, output, session) {
     buttons <- paste0("administrationRouteSelection",1:rvDrug$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
-
-    if(input[[paste0("administrationRouteSelection", tabNo)]] == "Oral"){
+    pkParameter <- controlFlow$pkTable[controlFlow$pkTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+    pkOtherParameter <- controlFlow$pkOtherTable[controlFlow$pkOtherTable$Name==isolate(input[[paste0("drugNameInput", tabNo)]]),]
+    fbio <- NA
+    if(nrow(pkOtherParameter)!=0){
+      fbio <- round(pkOtherParameter$Bioavailability[1], digits = 3)
+    }else{
+      if(nrow(pkParameter)!=0){
+        fbio <- round(pkParameter$bioavailability[1]*100, digits = 3)
+      }
+    }
+    proteinBinding <- NA
+    ka <- NA
+    if(nrow(pkParameter)!=0){
+      proteinBinding <- round((1-pkParameter$Rb[1])*100, digits = 3)
+      ka <- round(pkParameter$ka[1], digits = 3)
+    }
+    
+    if(isolate(input[[paste0("administrationRouteSelection", tabNo)]]) == "Oral"){
       output[[paste0("oralPKParameter", tabNo)]] <- renderUI({
         tagList(
           fluidRow(
             column(6,
-                   numericInput(paste0("FBio", tabNo), HTML(paste("Bioavailability (%): <br/><br/>")), controlFlow$fbio, min = 0, max = 100)
+                   numericInput(paste0("FBio", tabNo), HTML(paste("Bioavailability (%): <br/><br/>")), fbio, min = 0, max = 100)
             ),
             column(6,
-                   numericInput(paste0("ka", tabNo), "Absorption Rate constant (/h):", NA, min = 0, max = 1)
+                   numericInput(paste0("ka", tabNo), "Absorption Rate constant (/h):", ka, min = 0, max = 1)
             )
           )
         )
       })
+      
+      #update the dosing regimen panel
+      for(i in 1:rv$keep_track){
+        if(grepl(input[[paste0("drugNameInput", tabNo)]], input[[paste0("drugControl_", i)]])){
+          shinyjs::hide(paste0("inf1_", i))
+        }
+      }
     }else{
       output[[paste0("oralPKParameter", tabNo)]] <- renderUI({NULL})
+      
+      for(i in 1:rv$keep_track){
+        if(grepl(input[[paste0("drugNameInput", tabNo)]], input[[paste0("drugControl_", i)]])){
+          shinyjs::show(paste0("inf1_", i))
+        }
+      }
     }
   })
 
@@ -1459,31 +1299,46 @@ server <- function(input, output, session) {
     }
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     
-    flat_vd <- unlist(lapply(1:rvDrug$keep_track, function(x){if(input[[paste0("modelSwitch", x)]] == FALSE) input[[paste0("vdss",x)]]%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
-    flat_cl <- unlist(lapply(1:rvDrug$keep_track, function(x){if(input[[paste0("modelSwitch", x)]] == FALSE) input[[paste0("cl",x)]]%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
-    flat_vdna <- unlist(lapply(1:rvDrug$keep_track, function(x){if(input[[paste0("modelSwitch", x)]] == FALSE) input[[paste0("vdss",x)]]%>%is.na else{return(TRUE)}}), recursive = FALSE)
-    flat_clna <- unlist(lapply(1:rvDrug$keep_track, function(x){if(input[[paste0("modelSwitch", x)]] == FALSE) input[[paste0("cl",x)]]%>%is.na else{return(TRUE)}}), recursive = FALSE)
-    if(!(any(c(flat_vd, flat_cl)))||any(is.na(c(flat_vdna, flat_clna)))){
+    flat_vd <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("vdss",x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_cl <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("cl",x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_vdna <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("vdss",x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_clna <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("cl",x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_fu <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("proteinBinding", x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_funa <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("proteinBinding", x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_fbio <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("FBio", x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_fbiona <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("FBio", x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_ka <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("ka", x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_kana <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("ka", x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    print(c(flat_vd, flat_cl, flat_fu, flat_fbio, flat_ka))
+    print(c(flat_vdna, flat_clna, flat_funa, flat_fbiona, flat_kana))
+    if((!any(c(flat_vd, flat_cl, flat_fu, flat_fbio, flat_ka)))||any(c(flat_vdna, flat_clna, flat_funa, flat_fbiona, flat_kana))){
       
-      showNotification("Error: Volume of Distribution or Clearance is missing.", duration = 15, type = "error", session = session)
+      showNotification("Error: One of the pharmacokinetic parameters is missing.", duration = 15, type = "error", session = session)
       
-      showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution or Clearance need to be provided."),easyClose = TRUE, size = "l"))
+      showModal(shiny::modalDialog(title = "Error:",h6("Pharmacokinetic parameters need to be provided."),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
 
-    flat_ecHist <- unlist(lapply(controlFlow$ec50Hist, nrow), recursive = FALSE)
+    # 0825: clean out the ec50Hist and ecHist
+    current_list <- controlFlow$ec50Hist
+    for(i in seq_along(current_list)){
+      if(!(i %in% 1:rvDrug$keep_track)){
+        current_list[[i]] <- NULL
+      }
+    }
+    flat_ecHist <- unlist(lapply(current_list, nrow), recursive = FALSE)
     if(any(flat_ecHist == 0)){
       showNotification("Error: EC50 of the selected drug is missing.", duration = 15, type = "error", session = session)
 
       showModal(shiny::modalDialog(title = "Error:",h6(paste("The EC50 of Drug ", paste(which(flat_ecHist == 0),sep = ","),":",
-                                                             input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]]," needs to be provided.")),easyClose = TRUE, size = "l"))
+                                                             isolate(input[[paste0("drugNameInput", as.numeric(which(flat_ecHist == 0)))]])," needs to be provided.")),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
 
     # 07/22: Model check implementation later;
-    if(input[[paste0("modelSwitch", tabNo)]] == TRUE && input[[paste0('modelSelection', tabNo)]] == ""){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]]) == TRUE && isolate(input[[paste0('modelSelection', tabNo)]]) == ""){
       showNotification("Error: PK/PD model is missing.", duration = 15, type = "error", session = session)
 
       showModal(shiny::modalDialog(title = "Error:",h6("A model needs to be provided."),easyClose = TRUE, size = "l"))
@@ -1517,41 +1372,58 @@ server <- function(input, output, session) {
     # 0806: Implement the parameter to isolate the input
     controlFlow$drugRecord <- lapply(1:rvDrug$keep_track, function(drugNo){
       tempDrug <- c()
-      tempDrug$drug <- input[[paste0("drugNameInput", drugNo)]]
-      tempDrug$modelSwitch <- input[[paste0("modelSwitch", drugNo)]]
+      tempDrug$drug <- isolate(input[[paste0("drugNameInput", drugNo)]])
+      tempDrug$modelSwitch <- isolate(input[[paste0("modelSwitch", drugNo)]])
+      tempDrug$fu <- 1
       if(tempDrug$modelSwitch == FALSE){
-        tempDrug$fu <- 1-input[[paste0("proteinBinding", drugNo)]]/100 #free fragment
-        tempDrug$FBio <- input[[paste0("FBio", drugNo)]]/100
-        tempDrug$Vd <- input[[paste0("vdss", drugNo)]]* (input$bw/70)     # L; only for DrugBank and also times kg or not
-        tempDrug$CL <- input[[paste0("cl", drugNo)]]  * (input$bw/70)^0.75   # L/hr
+        tempDrug$fu <- 1-isolate(input[[paste0("proteinBinding", drugNo)]])/100 #free fragment
+        tempDrug$FBio <- isolate(input[[paste0("FBio", drugNo)]])/100
+        tempDrug$ka <- isolate(input[[paste0("ka", drugNo)]])
+        tempDrug$Vd <- isolate(input[[paste0("vdss", drugNo)]])* (isolate(input$bw)/70)     # L; only for DrugBank and also times kg or not
+        tempDrug$CL <- isolate(input[[paste0("cl", drugNo)]])  * (isolate(input$bw)/70)^0.75   # L/hr
       }else{
-        tempDrug$modelName <- input[[paste0("modelSelection", drugNo)]]
+        tempDrug$modelName <- isolate(input[[paste0("modelSelection", drugNo)]])
+        tempValue <- controlFlow$loadModel[[drugNo]]$mod_params$theta['tv.fu']
+        tempDrug$fu <- ifelse(is.na(tempValue), yes = 1, no = tempValue)
+        
+        tempCov <- controlFlow$covariateRef[controlFlow$covariateRef$UniqueCov %in% controlFlow$loadModel[[drugNo]]$mod_settings$covariate$name,]
+        # print(controlFlow$loadModel[[drugNo]]$mod_settings$covariate$normalization)
+        if(nrow(tempCov)!=0){
+          for(i in 1:nrow(tempCov)){
+            p <- which(controlFlow$loadModel[[drugNo]]$mod_settings$covariate$name == tempCov[i,]$UniqueCov)
+            if(isTruthy(input[[paste0(tempCov[i,]$StandardCov)]])){
+              controlFlow$loadModel[[drugNo]]$mod_settings$covariate$normalization[p] <- isolate(input[[paste0(tempCov[i,]$StandardCov)]])
+            }
+          }
+        }
       }
-      tempDrug$siteSelection <- input[[paste0("tissueSelection", drugNo)]]
+      tempDrug$ar <- isolate(input[[paste0("administrationRouteSelection", drugNo)]])
+      tempDrug$siteSelection <- isolate(input[[paste0("tissueSelection", drugNo)]])
       return(tempDrug)
     })
-# print(controlFlow$drugRecord)
-    controlFlow$treatmentRecord <- lapply(1:rv$keep_track, function(drugNo){
+
+    controlFlow$treatmentRecord <- lapply(1:rv$keep_track, function(dosingNo){
       tempDrug <- c()
-      tempDrug$doseSwitch <- input[[paste0("doseControl_", drugNo)]]
-      tempDrug$drugSelect <- as.numeric(readr::parse_number(input[[paste0("drugControl_", drugNo)]])) # extract the number and use it to capture the drugRecord
+      tempDrug$doseSwitch <- isolate(input[[paste0("doseControl_", dosingNo)]])
+      tempDrug$drugSelect <- as.numeric(readr::parse_number(isolate(input[[paste0("drugControl_", dosingNo)]]))) # extract the number and use it to capture the drugRecord
       if(tempDrug$doseSwitch == TRUE){
-        tempDrug$ld <- input[[paste0("init1_1_", drugNo)]]*input$bw #free fragment
-        tempDrug$md <- input[[paste0("amt1_1_", drugNo)]]*input$bw
+        tempDrug$ld <- isolate(input[[paste0("init1_1_", dosingNo)]])*isolate(input$bw) #free fragment
+        tempDrug$md <- isolate(input[[paste0("amt1_1_", dosingNo)]])*isolate(input$bw)
       }else{
-        tempDrug$ld <- input[[paste0("init1_1_", drugNo)]] #free fragment
-        tempDrug$md <- input[[paste0("amt1_1_", drugNo)]]
+        tempDrug$ld <- isolate(input[[paste0("init1_1_", dosingNo)]]) #free fragment
+        tempDrug$md <- isolate(input[[paste0("amt1_1_", dosingNo)]])
       }
-      tempDrug$duration <- input[[paste0("D1_", drugNo)]]+input[[paste0("Delay1_", drugNo)]]
-      tempDrug$interval <- input[[paste0("ii1_", drugNo)]]
-      tempDrug$Delay <- input[[paste0("Delay1_", drugNo)]]
+      tempDrug$duration <- isolate(input[[paste0("D1_", dosingNo)]])+isolate(input[[paste0("Delay1_", dosingNo)]])
+      tempDrug$interval <- isolate(input[[paste0("ii1_", dosingNo)]])
+      tempDrug$Delay <- isolate(input[[paste0("Delay1_", dosingNo)]])
+      tempDrug$infusion <- isolate(input[[paste0("inf1_", dosingNo)]])
       return(tempDrug)
     })
-# print(controlFlow$treatmentRecord)
+
     
     # set up the output tabSetPanel: displayMain
     # and generate the simulation results
-    controlFlow$ecSelect <- input$targetEC
+    controlFlow$ecSelect <- isolate(input$targetEC)
     if((rv$keep_track) >= 1){
       #remove all tabs before
       if(rv$current_tab>1){
@@ -1610,7 +1482,9 @@ server <- function(input, output, session) {
         testDF <- pkpdSimulationDynamic(input,output,controlFlow, tabNo)
         update_modal_progress(value = tabNo*2/3 / rv$keep_track)
         virusExtra <- c()
-        if(input$pdSelect == "Mechanistic model"){
+        print(input$pdSelect)
+        if(input$pdSelect == "Mechanistic Model"){
+          # print("here")
           virusExtra <- pkpdSimulationViral(input,output,controlFlow, tabNo)
         }
 
@@ -1627,9 +1501,10 @@ server <- function(input, output, session) {
             hot_cols(colWidths = c(80, 100, 100, 100, 100,100))
         })
         if(length(unique(testDF$tissue_qt$Tissue)) == 1){
-          showNotification(paste("Warning: The tissue partition coefficient for ",input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]]," is missing."), duration = 15, type = "warning", session = session)
+          showNotification(paste("Warning: The tissue partition coefficient for ",isolate(input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]])," is missing."), duration = 15, type = "warning", session = session)
         }
-        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect)})
+        # print(controlFlow$drugRecord[[ controlFlow$treatmentRecord[[tabNo]]$drugSelect]])
+        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect, controlFlow$drugRecord[[controlFlow$treatmentRecord[[tabNo]]$drugSelect]]$fu !=1)})
         if(input$pdSelect == "PTA"){
           output[[paste0("secondTitle", tabNo)]] <- renderUI({tagList(h5("Probability of Target Attainment"))})
           output[[paste0("PTAPlotTitle", tabNo)]] <- renderUI({tagList(h6("Figure: PTA based on the free drug plasma concentration"))})
@@ -1647,11 +1522,11 @@ server <- function(input, output, session) {
           })
         }
         # 0805: There is a bug triggered here. Need to check the server log.
-        if(input$pdSelect == "Mechanistic model"){
+        if(input$pdSelect == "Mechanistic Model"){
           output[[paste0("secondTitle", tabNo)]] <- renderUI({tagList(h5("Viral Dynamics"))})
           output[[paste0("PTAPlotTitle", tabNo)]] <- renderUI({tagList(h6("Figure: Viral load based on the free drug plasma concentration"))})
-          output[[paste0("PTASteady", tabNo)]] <- renderPlot({viralDynamicsVisualise(virusExtra, Threshold = input$thresholdVirus, timeLimit = virusExtra$timeLimit)})
-          output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({tagList(h6(paste("Table: Viral load decline corresponding to the reference value", input$thresholdVirus,"")))})
+          output[[paste0("PTASteady", tabNo)]] <- renderPlot({viralDynamicsVisualise(virusExtra, Threshold = isolate(input$thresholdVirus), timeLimit = virusExtra$timeLimit)})
+          output[[paste0("minMaxPTATableTitle", tabNo)]] <- renderUI({tagList(h6(paste("Table: Viral load decline corresponding to the reference value", isolate(input$thresholdVirus),"")))})
           output[[paste0("minMaxPTATable", tabNo)]] <- renderRHandsontable({
             rhandsontable(virusExtra$viralTable, width = "100%", rowHeaders = NULL,readOnly = TRUE) %>%
               hot_cols(c(1:4), valign='htRight') %>%
@@ -1687,7 +1562,7 @@ server <- function(input, output, session) {
                                                 data.frame(Drug = controlFlow$drugRecord[[controlFlow$treatmentRecord[[i]]$drugSelect]]$drug),
                                                 resultRecord$result[[(i)]]$c_table))
       }
-      if(input$pdSelect == "Mechanistic model"){
+      if(input$pdSelect == "Mechanistic Model"){
         summaryDF <- rbind(summaryDF, resultRecord$result[[(i)]]$virus_qt)
         summaryPKDF <- rbind(summaryPKDF, cbind(data.frame(Treatment = i),
                                                 data.frame(Drug = controlFlow$drugRecord[[controlFlow$treatmentRecord[[i]]$drugSelect]]$drug),
@@ -1717,7 +1592,7 @@ server <- function(input, output, session) {
                 strip.text.x = element_text(face = 'bold', size = 12))
       })
     }
-    if(input$pdSelect == "Mechanistic model"){
+    if(input$pdSelect == "Mechanistic Model"){
       output[[paste0("summaryTitle")]] <- renderUI({tagList(h5("Summary of Mechanistic Model"))})
       viralAUCTable <- c()
       for(i in 1:length(resultRecord$result)){
@@ -1777,7 +1652,7 @@ server <- function(input, output, session) {
           hot_cols(colWidths = c(80,100, 100, 100, 100, 100,100))
       })
     }
-    if(input$pdSelect == "Mechanistic model"){
+    if(input$pdSelect == "Mechanistic Model"){
       output$summaryPKTitle <- renderUI({
         tagList(
           h6("Title: Viral dynamics summary based on all treatment plans")
@@ -1806,16 +1681,35 @@ server <- function(input, output, session) {
     # 07/22: Model check implementation later;
     tabNo <- as.numeric(readr::parse_number(input$multipleDrugSelection))
     
-    flat_vd <- unlist(lapply(1:rvDrug$keep_track, function(x){input[[paste0("vdss",x)]]%>%is.numeric}), recursive = FALSE)
-    flat_cl <- unlist(lapply(1:rvDrug$keep_track, function(x){input[[paste0("cl",x)]]%>%is.numeric}), recursive = FALSE)
-    flat_vdna <- unlist(lapply(1:rvDrug$keep_track, function(x){input[[paste0("vdss",x)]]%>%is.na}), recursive = FALSE)
-    flat_clna <- unlist(lapply(1:rvDrug$keep_track, function(x){input[[paste0("cl",x)]]%>%is.na}), recursive = FALSE)
-    if(!(any(c(flat_vd, flat_cl)))||
-       any(is.na(c(flat_vdna, flat_clna)))){
+    # 0917: replace with the latest parameter checks
+    # flat_vd <- unlist(lapply(1:rvDrug$keep_track, function(x){isolate(input[[paste0("vdss",x)]])%>%is.numeric}), recursive = FALSE)
+    # flat_cl <- unlist(lapply(1:rvDrug$keep_track, function(x){isolate(input[[paste0("cl",x)]])%>%is.numeric}), recursive = FALSE)
+    # flat_vdna <- unlist(lapply(1:rvDrug$keep_track, function(x){isolate(input[[paste0("vdss",x)]])%>%is.na}), recursive = FALSE)
+    # flat_clna <- unlist(lapply(1:rvDrug$keep_track, function(x){isolate(input[[paste0("cl",x)]])%>%is.na}), recursive = FALSE)
+    # if(!(any(c(flat_vd, flat_cl)))||
+    #    any(is.na(c(flat_vdna, flat_clna)))){
+    #   
+    #   showNotification("Error: Volume of Distribution or Clearance is missing.", duration = 15, type = "error", session = session)
+    #   
+    #   showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution or Clearance need to be provided."),easyClose = TRUE, size = "l"))
+    #   #Stop the confirmation
+    #   return()
+    # }
+    flat_vd <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("vdss",x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_cl <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("cl",x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_vdna <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("vdss",x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_clna <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("cl",x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_fu <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("proteinBinding", x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_funa <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE) (input[[paste0("proteinBinding", x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    flat_fbio <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("FBio", x)]])%>%is.numeric else{return(TRUE)}}), recursive = FALSE)
+    flat_fbiona <- unlist(lapply(1:rvDrug$keep_track, function(x){if((input[[paste0("modelSwitch", x)]]) == FALSE && (input[[paste0("administrationRouteSelection", x)]]) == "Oral") (input[[paste0("FBio", x)]])%>%is.na else{return(FALSE)}}), recursive = FALSE)
+    print(c(flat_vd, flat_cl, flat_fu, flat_fbio))
+    print(c(flat_vdna, flat_clna, flat_funa, flat_fbiona))
+    if((!any(c(flat_vd, flat_cl, flat_fu, flat_fbio)))||any(c(flat_vdna, flat_clna, flat_funa, flat_fbiona))){
       
-      showNotification("Error: Volume of Distribution or Clearance is missing.", duration = 15, type = "error", session = session)
+      showNotification("Error: One of the pharmacokinetic parameters is missing.", duration = 15, type = "error", session = session)
       
-      showModal(shiny::modalDialog(title = "Error:",h6("Volume of Distribution or Clearance need to be provided."),easyClose = TRUE, size = "l"))
+      showModal(shiny::modalDialog(title = "Error:",h6("Pharmacokinetic parameters need to be provided."),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
@@ -1825,12 +1719,12 @@ server <- function(input, output, session) {
       showNotification("Error: EC50 of the selected drug is missing.", duration = 15, type = "error", session = session)
       
       showModal(shiny::modalDialog(title = "Error:",h6(paste("The EC50 of Drug ", paste(which(flat_ecHist == 0),sep = ","),":",
-                                                             input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]]," needs to be provided.")),easyClose = TRUE, size = "l"))
+                                                             isolate(input[[paste0("drugNameInput", as.numeric(readr::parse_number(input[[paste0("drugControl_", tabNo)]])))]])," needs to be provided.")),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
     
-    if(input[[paste0("modelSwitch", tabNo)]] == TRUE && input[[paste0('modelSelection', tabNo)]] == ""){
+    if(isolate(input[[paste0("modelSwitch", tabNo)]]) == TRUE && isolate(input[[paste0('modelSelection', tabNo)]]) == ""){
       showNotification("Error: PK/PD model is missing.", duration = 15, type = "error", session = session)
       
       showModal(shiny::modalDialog(title = "Error:",h6("A model needs to be provided."),easyClose = TRUE, size = "l"))
@@ -1839,10 +1733,10 @@ server <- function(input, output, session) {
     }
     
     # check of PD selection UI
-    if(!isTruthy(input$targetEC)){
-      showNotification("Error: PD parameters are missing. Please check your Pharmacodynamics panel.", duration = 15, type = "error", session = session)
+    if(input$pdSelect != 'Mechanistic Model'){
+      showNotification("Error: Pharmacodynamics is missing. Please check your Pharmacodynamics panel.", duration = 15, type = "error", session = session)
       
-      showModal(shiny::modalDialog(title = "Error:",h6("Pharmacodynamical parameters need to be provided."),easyClose = TRUE, size = "l"))
+      showModal(shiny::modalDialog(title = "Error:",h6("Pharmacodynamics Evaluation Method must be the Mechanistic Model."),easyClose = TRUE, size = "l"))
       #Stop the confirmation
       return()
     }
@@ -1865,34 +1759,35 @@ server <- function(input, output, session) {
     # 0806: Implement the parameter to isolate the input
     controlFlow$drugRecord <- lapply(1:rvDrug$keep_track, function(drugNo){
       tempDrug <- c()
-      tempDrug$drug <- input[[paste0("drugNameInput", drugNo)]]
-      tempDrug$modelSwitch <- input[[paste0("modelSwitch", drugNo)]]
+      tempDrug$drug <- isolate(input[[paste0("drugNameInput", drugNo)]])
+      tempDrug$modelSwitch <- isolate(input[[paste0("modelSwitch", drugNo)]])
       if(tempDrug$modelSwitch == FALSE){
-        tempDrug$fu <- 1-input[[paste0("proteinBinding", drugNo)]]/100 #free fragment
-        tempDrug$FBio <- input[[paste0("FBio", drugNo)]]/100
-        tempDrug$Vd <- input[[paste0("vdss", drugNo)]]* (input$bw/70)     # L; only for DrugBank and also times kg or not
-        tempDrug$CL <- input[[paste0("cl", drugNo)]]  * (input$bw/70)^0.75   # L/hr
+        tempDrug$fu <- 1-isolate(input[[paste0("proteinBinding", drugNo)]])/100 #free fragment
+        tempDrug$FBio <- isolate(input[[paste0("FBio", drugNo)]])/100
+        tempDrug$Vd <- isolate(input[[paste0("vdss", drugNo)]])* (isolate(input$bw)/70)     # L; only for DrugBank and also times kg or not
+        tempDrug$CL <- isolate(input[[paste0("cl", drugNo)]])  * (isolate(input$bw)/70)^0.75   # L/hr
       }else{
-        tempDrug$modelName <- input[[paste0("modelSelection", drugNo)]]
+        tempDrug$modelName <- isolate(input[[paste0("modelSelection", drugNo)]])
       }
-      tempDrug$siteSelection <- input[[paste0("tissueSelection", drugNo)]]
+      tempDrug$siteSelection <- isolate(input[[paste0("tissueSelection", drugNo)]])
       return(tempDrug)
     })
     # print(controlFlow$drugRecord)
-    controlFlow$treatmentRecord <- lapply(1:rv$keep_track, function(drugNo){
+    controlFlow$treatmentRecord <- lapply(1:rv$keep_track, function(dosingNo){
       tempDrug <- c()
-      tempDrug$doseSwitch <- input[[paste0("doseControl_", drugNo)]]
-      tempDrug$drugSelect <- as.numeric(readr::parse_number(input[[paste0("drugControl_", drugNo)]])) # extract the number and use it to capture the drugRecord
+      tempDrug$doseSwitch <- isolate(input[[paste0("doseControl_", dosingNo)]])
+      tempDrug$drugSelect <- as.numeric(readr::parse_number(isolate(input[[paste0("drugControl_", dosingNo)]]))) # extract the number and use it to capture the drugRecord
       if(tempDrug$doseSwitch == TRUE){
-        tempDrug$ld <- input[[paste0("init1_1_", drugNo)]]*input$bw #free fragment
-        tempDrug$md <- input[[paste0("amt1_1_", drugNo)]]*input$bw
+        tempDrug$ld <- isolate(input[[paste0("init1_1_", dosingNo)]])*isolate(input$bw) #free fragment
+        tempDrug$md <- isolate(input[[paste0("amt1_1_", dosingNo)]])*isolate(input$bw)
       }else{
-        tempDrug$ld <- input[[paste0("init1_1_", drugNo)]] #free fragment
-        tempDrug$md <- input[[paste0("amt1_1_", drugNo)]]
+        tempDrug$ld <- isolate(input[[paste0("init1_1_", dosingNo)]]) #free fragment
+        tempDrug$md <- isolate(input[[paste0("amt1_1_", dosingNo)]])
       }
-      tempDrug$duration <- input[[paste0("D1_", drugNo)]]+input[[paste0("Delay1_", drugNo)]]
-      tempDrug$interval <- input[[paste0("ii1_", drugNo)]]
-      tempDrug$Delay <- input[[paste0("Delay1_", drugNo)]]
+      tempDrug$duration <- isolate(input[[paste0("D1_", dosingNo)]])+isolate(input[[paste0("Delay1_", dosingNo)]])
+      tempDrug$interval <- isolate(input[[paste0("ii1_", dosingNo)]])
+      tempDrug$Delay <- isolate(input[[paste0("Delay1_", dosingNo)]])
+      tempDrug$infusion <- isolate(input[[paste0("inf1_", dosingNo)]])
       return(tempDrug)
     })
     # print(controlFlow$treatmentRecord)
@@ -1982,7 +1877,6 @@ server <- function(input, output, session) {
           powerTable[[paste0("Treatment", i)]] <- c(paste0(round(rlt[[i]]$effectSize$estimate, digits = 4), " (", round(rlt[[i]]$effectSize$conf.int[1], digits = 4), ", ", round(rlt[[i]]$effectSize$conf.int[2], digits = 4), ")"),
                                                     round(rlt[[i]]$power, digits = 4))
           if(i == 1){
-            # displayTable <- rlt[[1]]$simulation
             displayTable <- rlt[[1]]$vpc_treatment
             timeLimit <- rlt[[1]]$timeLimit
           }else{
@@ -2107,15 +2001,15 @@ server <- function(input, output, session) {
     buttons <- paste0("doseControl_",1:rv$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
 
     selectTab <- as.numeric(readr::parse_number(input$dosePanel))
-    drugTab <- as.numeric(readr::parse_number(input[[paste0("drugControl_",selectTab)]])) #select dosing regimen's drug input
+    drugTab <- as.numeric(readr::parse_number(isolate(input[[paste0("drugControl_",selectTab)]]))) #select dosing regimen's drug input
 
-    if(!input[[paste0("doseControl_", selectTab)]]){
+    if(!isolate(input[[paste0("doseControl_", selectTab)]])){
       # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
       output[[paste0("ld_", selectTab)]] <- renderUI({
         numericInput((paste0("init1_1_", selectTab)), HTML("Loading Dose (mg): <br/><br/>"), value = controlFlow$currentDR[[drugTab]]$initial_dose*input$bw, min = 0, max = 30, step = 1)
@@ -2136,16 +2030,16 @@ server <- function(input, output, session) {
     buttons <- paste0("drugControl_",1:rv$keep_track)
     list_of_buttons = NULL
     for(var in buttons) {
-      list_of_buttons <- append(list_of_buttons, input[[var]])
+      list_of_buttons <- append(list_of_buttons, (input[[var]]))
     }
     list_of_buttons
   }, {
 
     selectTab <- as.numeric(readr::parse_number(input$dosePanel))
-    drugTab <- as.numeric(readr::parse_number(input[[paste0("drugControl_",selectTab)]])) #select dosing regimen's drug input
+    drugTab <- as.numeric(readr::parse_number(isolate(input[[paste0("drugControl_",selectTab)]]))) #select dosing regimen's drug input
     
     if(nrow(controlFlow$dosingRegimen)>0){
-      tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == input[[paste0("drugNameInput",drugTab)]],]
+      tempDR <- controlFlow$dosingRegimen[controlFlow$dosingRegimen$Name == isolate(input[[paste0("drugNameInput",drugTab)]]),]
       if(isTruthy(tempDR)){
         if(nrow(tempDR)>0){
           #update the dosing regimen from the dataset
@@ -2157,9 +2051,9 @@ server <- function(input, output, session) {
           
         }else{
           controlFlow$currentDR[[selectTab]] <- controlFlow$refDR
-          if(!is.null(input[[paste0("drugNameInput",drugTab)]])){
-            if(input$virusFamilyInput!="" && input$virusInput != "" && input[[paste0("drugNameInput",drugTab)]] != ""){
-              showNotification(paste("Warning: Recommended dosing regimen for ",  input[[paste0("drugNameInput",drugTab)]]," cannot be found. The default value has been filled."), duration = 5, type = "warning", session = session)
+          if(!is.null(isolate(input[[paste0("drugNameInput",drugTab)]]))){
+            if(input$virusFamilyInput!="" && input$virusInput != "" && isolate(input[[paste0("drugNameInput",drugTab)]]) != ""){
+              showNotification(paste("Warning: Recommended dosing regimen for ",  isolate(input[[paste0("drugNameInput",drugTab)]])," cannot be found. The default value has been filled."), duration = 5, type = "warning", session = session)
             }
           }
         }
@@ -2169,7 +2063,7 @@ server <- function(input, output, session) {
     }
     
     #update the dosing regimen
-    if(!input[[paste0("doseControl_", selectTab)]]){
+    if(!isolate(input[[paste0("doseControl_", selectTab)]])){
       # updateNumericInput(session, paste0("init1_1_",selectTab), label = "Loading Dose (mg):", value = 5*input$bw)
       output[[paste0("ld_", selectTab)]] <- renderUI({
         numericInput((paste0("init1_1_", selectTab)), HTML("Loading Dose (mg): <br/><br/>"), value = controlFlow$currentDR[[selectTab]]$initial_dose*input$bw, min = 0, max = 30, step = 1)
@@ -2198,7 +2092,7 @@ server <- function(input, output, session) {
     }else{
       lapply(1:(rv$keep_track), function(tabNo){
         testDF <- resultRecord$result[[tabNo]]
-        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect)})
+        output[[paste0("PK", tabNo)]] <- renderPlot({pkVisualise(testDF, input$logControl, controlFlow$ecSelect, controlFlow$drugRecord[[ controlFlow$treatmentRecord[[tabNo]]$drugSelect]]$fu !=1)})
 
       })
     }

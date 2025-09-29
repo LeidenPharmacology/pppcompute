@@ -19,15 +19,18 @@ library(DBI)
 library(measurements)
 library(purrr)
 library(readr)
+library(reticulate)
 library(rhandsontable)
 library(cowplot)
 library(pracma)
+
 
 # Extra files for the 
 # if(!interactive()){
   source("clinical_trial.R")
   source("viral_dynamics.R")
   source("rxode_module.R")
+  source("util.R")
 # }
 
 # 06-27: Maybe to retire code for the header modification when half-fold or fully open
@@ -90,6 +93,7 @@ jsColour <- "
 
 #The beginning of the UI page, with a dashboardPage
 ui <- dashboardPage(
+  
   # The setting of the header on the top of sidebar
   # Right now it shows the "PPP Platform Demo"
   title = "PPP Platform Demo",
@@ -107,6 +111,7 @@ ui <- dashboardPage(
     status = "navy",
     minified = FALSE,
     
+    useShinyjs(),
     # 06-27: maybe retire code for the sidebar header change 
     tags$head(tags$style(HTML(css)),
               tags$script(HTML(js))),
@@ -209,7 +214,7 @@ ui <- dashboardPage(
                                  conditionalPanel("input.modelSwitch1 == true", uiOutput("modelSelectPanel1")),
                                  
                                  # Selection of the administration route.
-                                 selectInput("administrationRouteSelection1", "Route of Administration", choices = c("IV Bolus", "IV Infusion", "Oral"), selected = "IV Bolus"),
+                                 selectInput("administrationRouteSelection1", "Route of Administration", choices = c("Intravenous"="IV", "Oral"), selected = "IV"),
                                  conditionalPanel("input.modelSwitch1 == false",
                                                   # Dynamic section for the oral administration drug.
                                                   uiOutput("oralPKParameter1"),
@@ -250,11 +255,11 @@ ui <- dashboardPage(
                              collapsed = TRUE,
                              fluidRow(
                                column(12,
-                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic model"), selected = "PTA")
+                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic Model"), selected = "PTA")
                                )
                              ),
                              conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
-                             ,conditionalPanel("input.pdSelect == 'Mechanistic model'", uiOutput("pdTargetPanelMechanistic"))
+                             ,conditionalPanel("input.pdSelect == 'Mechanistic Model'", uiOutput("pdTargetPanelMechanistic"))
                              ,br()
                              ,br()
                              ,br()
@@ -293,11 +298,12 @@ ui <- dashboardPage(
                                                  numericInput("D1_1","Duration (day):",min = 1, max = 6, value = 6,step = 1)%>% 
                                                    tooltip(., title = "",
                                                            placement = "left"),
-                                                 numericInput("Delay1_1","Delay (day):",min = 0, max = 6, value = 0,step = 1)
+                                                 numericInput("Delay1_1",HTML("Delay (day): <br/><br/>"),min = 0, max = 6, value = 0,step = 1)
                                           ),
                                           column(6,
                                                  numericInput("amt1_1_1","Maintenance Dose (mg/kg):", min = 0, max = 30, value = 5, step = 1),
-                                                 numericInput("ii1_1","Dosing Interval (h):",min = 1, max = 24,value=24, step=1)
+                                                 numericInput("ii1_1","Dosing Interval (h):",min = 1, max = 24,value=24, step=1),
+                                                 numericInput("inf1_1","Infusion Duration (min):",min = 0, max = 600, value = 1,step = 1)
                                           )
                                         )
                                )
@@ -314,6 +320,7 @@ ui <- dashboardPage(
                                                 placement = "left")
                                  
                                ),
+                               hr(),
                                column(12,
                                       uiOutput("covariateList")
                                  
@@ -533,6 +540,13 @@ ui <- dashboardPage(
   ),
   
   body = dashboardBody(
+    busy_start_up(
+      loader = spin_epic("orbit", color = "#FFF"),
+      text = "Loading PPP-COMPUTE...",
+      mode = "auto",
+      color = "#FFF",
+      background = "#001158"
+    ),
     
     use_theme(create_theme(
       bs4dash_layout(

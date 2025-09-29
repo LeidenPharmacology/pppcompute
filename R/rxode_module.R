@@ -1,80 +1,101 @@
 #' RxODE module
-#' Here is the separate function for the passing PKPD parameter
+#' This script contains the separate function for the passing PKPD parameter
 #' Only one compartment model for demo
 #'
 #' Author: Qinhao Wu
 set.seed(32)
 rxode2::rxSetSeed(32)
 
-simulateReferenceModel <- function(dose, modelSelection){
+simulateReferenceModel <- function(dose, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV"){
 
-  modName <- paste0("./Model/mod_", modelSelection,".R")
-  
-  if(modName!="./Model/mod_.R"){
-    source(modName)
-  }else{
-    return(NA)
-  }
+  inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
+  inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
+  rate_ld <- dose$ld / inf_time_ld
+  rate_md <- dose$md / inf_time_md
   
   ev <- eventTable()
-  ev$add.dosing(dose = dose$ld,start.time = 0,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
-  if(dose$nbr1 > 1){
-    ev$add.dosing(dose = dose$md,start.time = 0+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
+  if(ar=="IV"){
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_ld)# loading dose
+  }else{
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_ld)# loading dose
   }
-  ev$add.sampling(seq(0,(dose$D1)*24, 0.5))
+  if(dose$nbr1 > 1){
+    if(ar=="IV"){
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_md)
+    }else{
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_md)
+    }
+  }
+  ev$add.sampling(seq(0,(dose$D1)*24, 0.1))
   ev <- ev%>%et(id=1:100)
   
   # Temporarily suppress error messages
   # sink(tempfile())  # Redirect output to a temporary file
-  try({
-    mod <- mod %>%
-      model({
-        d/dt(auc) <- C_centr
-        auc(0) <- 0 # Initial condition for AUC
-      }, append = TRUE)
-  }, silent = TRUE)
+  # try({
+  # print(mod)
+  mod <- rxode2(model = paste(mod, "\n d/dt(auc) <- C_centr \n auc(0) <- 0 # Initial condition for AUC" ))
+  # }, silent = TRUE)
   # sink()
   
-  sim_p  <- rxSolve(object = mod, events = ev, params = mod_params$theta, omega = mod_params$omega, sigma = mod_params$sigma)
+  cov <- c()
+  for(i in 1:length(mod_settings$covariate$name)){
+    cov[mod_settings$covariate$name[i]] <- mod_settings$covariate$normalization[i]
+  }
+
+  
+  sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov), omega = mod_params$omega, sigma = mod_params$sigma)
   
   return(sim_p)
 }
 
 #' One-compartment model 
-simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ec50, omegaList = c(0.2^2, 0.2^2)){
+simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ka = 1, ec50, omegaList = c(0.2^2, 0.2^2), ar = "IV"){
   mod <- RxODE({
     Vc <- tv.Vc*exp(eta.Vc)
-    C_centr <- centr/Vc * fu
+    C_centr <- centr/Vc * fu # free drug concentration
     CL <-  tv.CL*exp(eta.CL) ## This is coded as a variable in the model
     ke <- CL/Vc
     effDrug <- C_centr/(EC50+C_centr)
     
     d/dt(depot) <- -Ka*depot
-    d/dt(centr) <- Ka*depot - ke*centr
-    d/dt(eff)   <- Kin - Kout*(1-effDrug)*eff
+    d/dt(centr) <- Ka*depot*FBio - ke*centr
+    # d/dt(eff)   <- Kin - Kout*(1-effDrug)*eff
     d/dt(auc)   <- C_centr #adding AUC into the rxode
     auc(0) <- 0
-    eff(0) <- 0
+    # eff(0) <- 0
     
   })
   
   t05 <- log(2)*vd/cl
   
+  inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute (this is only for the IV bolus)
+  inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute (this is only for the IV bolus)
+
+  rate_ld <- dose$ld / inf_time_ld
+  rate_md <- dose$md / inf_time_md
+  
   ev <- eventTable()
-  ev$add.dosing(dose = dose$ld,start.time = dose$Delay1,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr")# loading dose
-  if(dose$nbr1 > 1){
-    ev$add.dosing(dose = dose$md,start.time = dose$Delay1+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr")
+  if(ar=="IV"){
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "centr", rate = rate_ld)# loading dose
+  }else{
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = "depot", rate = rate_ld)# loading dose
   }
-  ev$add.sampling(seq(0,(dose$D1)*24, by=0.5))
+  if(dose$nbr1 > 1){
+    if(ar=="IV"){
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "centr", rate = rate_md)
+    }else{
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = "depot", rate = rate_md)
+    }
+  }
+  ev$add.sampling(seq(0,(dose$D1)*24, by=0.1))
   ev <- ev%>%et(id=1:100) 
   
-  par1 <- c(Ka = 1,
+  par1 <- c(Ka = ka,
             tv.CL = cl,
             # between subject variability
             fu = fu,
             tv.Vc = vd,
-            Kin = 1,
-            Kout = 1,
+            FBio = FBio,
             EC50 = ec50)
   
   inits <- c(depot=0,
@@ -109,44 +130,68 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
+  dose$inf1 <- controlFlow$treatmentRecord[[tempNo]]$infusion # Unlike the other parameter, it is by minutes therefore needs to be translated back to hour
   
   # We need the drug selection based on the input$drugControl_no from the dosing UI
   drugNo <- controlFlow$treatmentRecord[[tempNo]]$drugSelect
   
   fu <- controlFlow$drugRecord[[drugNo]]$fu #free fragment
   FBio <- controlFlow$drugRecord[[drugNo]]$FBio
+  if(!isTruthy(FBio)){
+    FBio <- 1
+  }
+  ka <- controlFlow$drugRecord[[drugNo]]$ka
+  if(!isTruthy(ka)){
+    ka <- 1
+  }
   Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
   CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
   
   if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
-    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
-    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
+    vdNo <- which(grepl("tv.V",names(controlFlow$loadModel[[drugNo]]$mod_params$theta)))[1]
+    clNo <- which(grepl("tv.CL",names(controlFlow$loadModel[[drugNo]]$mod_params$theta)))[1]
+    Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[vdNo]   # L; only for DrugBank and also times kg or not
+    CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[clNo]   # L/hr
   }
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
   tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
   # EC50 <- exp(mean(log(tempEC50)))
-  EC50 <- median(tempEC50)
-  ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
-  ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
   
-  if(controlFlow$ecSelect == 'EC50'){
-    ecMin <- ecMin/(90/(100-90))^(sqrt(1))
-    ecMax <- ecMax/(90/(100-90))^(sqrt(1))
+  EC50 <- median(tempEC50)
+  ecMin <- min(tempEC50)
+  ecMax <- max(tempEC50)
+  # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
+  # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
+  
+  if(controlFlow$ecSelect != 'EC50'){
+    ecMin <- ecMin*(90/(100-90))^(sqrt(1))
+    ecMax <- ecMax*(90/(100-90))^(sqrt(1))
   }
+  
   if(controlFlow$drugRecord[[drugNo]]$modelSwitch == FALSE){
     pk_data <- simulateCoreOneCompartment(dose = dose,
                                           vd = Vd,
                                           cl = CL,
                                           fu = fu,
                                           FBio = FBio,
+                                          ka = ka,
                                           ec50 = EC50
-                                          # ,omegaList = controlFlow$omega[[drugNo]]
+                                          ,omegaList = controlFlow$omega[[drugNo]]
+                                          ,ar = controlFlow$drugRecord[[drugNo]]$ar
                                           )
   }else{
     # 0108: Update the model selection 
     pk_data <- simulateReferenceModel(dose = dose, 
-                                      modelSelection = controlFlow$drugRecord[[drugNo]]$modelName)
+                                      # modelSelection = controlFlow$drugRecord[[drugNo]]$modelName,
+                                      # modelRecord = controlFlow$loadModel[[drugNo]],
+                                      mod_meta = controlFlow$loadModel[[drugNo]]$mod_meta,
+                                      mod_settings = controlFlow$loadModel[[drugNo]]$mod_settings,
+                                      mod_unit = controlFlow$loadModel[[drugNo]]$mod_unit,
+                                      mod_params = controlFlow$loadModel[[drugNo]]$mod_params,
+                                      mod = (controlFlow$loadModel[[drugNo]]$mod),
+                                      ar = controlFlow$drugRecord[[drugNo]]$ar)
   }
+  # print(head(pk_data))
   time_points <- unique(pk_data$time)
   #concentration and effect quantile df
   quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
@@ -175,7 +220,8 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   #calculate the steady concentration time
   t0.5 <- log(2)*Vd/CL
   steadyTime <- ceiling(t0.5*5)+tempDelay*24 # steady state: 5 times t-half
-
+print(steadyTime)
+print(tempD1)
   if(steadyTime>=tempD1*24){
     steadyTime <- floor(tempD1*24-24)+tempDelay*24
   }

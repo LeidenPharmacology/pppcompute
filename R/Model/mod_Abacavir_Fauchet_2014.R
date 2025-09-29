@@ -24,12 +24,19 @@ mod_settings <- list(
   cmt_dosing = "depot", # "centr" = IV; "depot" = Oral; 
   # covariates = FALSE, # FALSE = no covariate; 
   # if yes, use the code below
+  # covariates = list(
+  #   name = c("WGT", "AGE", "eGFR", "SEX"),
+  #   unit = c("kg", "year", "ml/min/1.73m2", "Binary"),
+  #   # normalization is the value that a covariate is normalized to 
+  #   # This often the median or mean value of the population in the study
+  #   normalization = c(70, 28, 100, "Female") 
+  # ),
   covariates = list(
-    name = c("WGT", "AGE", "eGFR", "SEX"),
-    unit = c("kg", "year", "ml/min/1.73m2", "Binary"),
+    name = c(),
+    unit = c(),
     # normalization is the value that a covariate is normalized to 
     # This often the median or mean value of the population in the study
-    normalization = c(70, 28, 100, "Female") 
+    normalization = c() 
   ),
   iov = FALSE # of TRUE to indicate if the original study included IOVs
 )
