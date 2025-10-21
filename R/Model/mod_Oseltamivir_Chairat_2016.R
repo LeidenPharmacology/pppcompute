@@ -24,7 +24,13 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
+mod_unit <- list(
+  tv.ka.OS = "1/h",
+  tv.CL.OS = "L/h",
+  tv.V.OS = "L",
+  tv.CL.OC = "L/h",
+  tv.V2.OC = "L"
+)
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -87,6 +93,9 @@ mod <- rxode({
   ## Define output
   dv.os ~ centr.os/V.os + add.sd.os
   dv.oc ~ centr.oc/V.oc + add.sd.oc
+  
+  # 0801: for C_centr
+  C_centr <- centr.oc/V.oc
 })
 
 

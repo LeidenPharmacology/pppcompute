@@ -4,14 +4,15 @@ mod_meta <- list(
   is.prodrug = FALSE, 
   n.cmt = 1, 
   is.covariate = TRUE, 
-  population = "COVID-19", 
+  population = "Adults with COVID-19", 
   route = "Oral", # although not specified in publication
   author = "Irie",
   year = "2021", 
   DOI = "https://doi.org/10.1002/psp4.12685",
-  journal = "CPT: Pharmacometrics & Systems Pharmacology" ,
+  journal = "CPT: Pharmacometrics & Systems Pharmacology",
   description = "Developed using data from adults with COVID-19 following oral administration. One‑compartment model with first-order elimination, incorporating dose, ventilation status and BSA as covariates, and interindividual variability on CL."
 )
+
 
 mod_settings <- list(
   prodrug = NA,
@@ -24,14 +25,10 @@ mod_settings <- list(
   type_output = "Total", 
   fu = 1 
 )
-
 mod_unit <- list(
-  tv.f = "", # fixed to 1 so all parameters are apparent
-  tv.CL = "L/h", # clearance  (L/h)
-  tv.V = "L", # volume of distribution (L)
-  tv.fu = ""
+  tv.CL = "L/h",
+  tv.V = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

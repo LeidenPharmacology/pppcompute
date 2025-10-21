@@ -20,15 +20,12 @@ mod_settings <- list(
   type_output = "Total", 
   fu = 1 
 )
-
 mod_unit <- list(
   tv.CL = "L/h",
   tv.Vc = "L",
   tv.Q = "L/h",
-  tv.Vp = "L",
-  tv.fu = ""
+  tv.Vp = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

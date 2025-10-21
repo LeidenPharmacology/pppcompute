@@ -10,7 +10,7 @@ mod_meta <- list(
   is.prodrug = TRUE,
   n.cmt = 6, # number of compartments of active metabolite
   is.covariate = FALSE, # FALSE = no covariate;
-  population = "Healthy volunteers", # patient population
+  population = "Healthy adults", # patient population
   route = "IV", # IV; Oral; 
   author = "Abouellil", # last name of the first author
   year = "2023", # year of publication
@@ -35,9 +35,7 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
 mod_unit <- list(
-  tv.f = "",
   tv.CL.RDV = "L/h",
   tv.Vc.RDV = "L",
   tv.Q1.RDV = "L/h",
@@ -56,10 +54,8 @@ mod_unit <- list(
   tv.CLmc.GS4 = "L/h",
   tv.Vc.GS4 = "L",
   tv.Q1.GS4 = "L/h",
-  tv.Vp1.GS4 = "L",
-  tv.fu = ""
+  tv.Vp1.GS4 = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

@@ -23,6 +23,7 @@ library(reticulate)
 library(rhandsontable)
 library(cowplot)
 library(pracma)
+library(openxlsx)
 
 
 # Extra files for the 
@@ -30,6 +31,7 @@ library(pracma)
   source("clinical_trial.R")
   source("viral_dynamics.R")
   source("rxode_module.R")
+  source("saveSimulation.R")
   source("util.R")
 # }
 
@@ -138,10 +140,18 @@ ui <- dashboardPage(
                          # Defined button of simulation floating on top of the resting accordion folder
                          # This button is used to submit the parameters for PKPD simulation
                          fluidRow(
-                           column(width = 6, offset = 6,
+                           # column(width = 5, #offset = 1,
+                           #        actionButton(inputId = "savePara", label = "Save", icon = tags$i(class = "fa-solid fa-gear"),
+                           #                     style="color: #fff; background-color: #001158; border-color: #001158"
+                           #                     , class = 'rightAlign')
+                           # ),
+                           column(width = 12, #offset = 6,
+                                  # actionButton(inputId = "savePara", label = "Save", icon = tags$i(class = "fa-solid fa-floppy-disk"),
+                                  #              style="color: #fff; background-color: #001158; border-color: #001158"
+                                  #              , class = 'rightAlign', width = '120px'),
                                   actionButton(inputId = "submitPara", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
                                                style="color: #fff; background-color: #001158; border-color: #001158"
-                                               , class = 'rightAlign')
+                                               , class = 'rightAlign', width = '120px')
                            )
                          ),
                          # Define the first section of the viral family/virus selection
@@ -260,8 +270,7 @@ ui <- dashboardPage(
                              ),
                              conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
                              ,conditionalPanel("input.pdSelect == 'Mechanistic Model'", uiOutput("pdTargetPanelMechanistic"))
-                             ,br()
-                             ,br()
+                             ,numericInput("modifyEC50", "In-vitro EC50 (mg/L):",value = NA,min = 0,max = 1e10)
                              ,br()
                              ,br()
                              ,br()
@@ -332,10 +341,18 @@ ui <- dashboardPage(
                 ),
                 tabPanel(title = "Clinical Trial Design",
                          fluidRow(
-                           column(width = 8, offset = 4,
+                           # column(width = 8, offset = 4,
+                           #        actionButton(inputId = "submitCT", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
+                           #                     style="color: #fff; background-color: #001158; border-color: #001158"
+                           #                     , class = 'rightAlign')
+                           # )
+                           column(width = 12, #offset = 6,
+                                  # actionButton(inputId = "saveCT", label = "Save", icon = tags$i(class = "fa-solid fa-floppy-disk"),
+                                  #              style="color: #fff; background-color: #001158; border-color: #001158"
+                                  #              , class = 'rightAlign', width = '120px'),
                                   actionButton(inputId = "submitCT", label = "Simulate", icon = tags$i(class = "fa-solid fa-gear"),
                                                style="color: #fff; background-color: #001158; border-color: #001158"
-                                               , class = 'rightAlign')
+                                               , class = 'rightAlign', width = '120px')
                            )
                          ),
                          accordion(
@@ -511,6 +528,10 @@ ui <- dashboardPage(
     left = span(tagList(
       tags$img(src = "LU_logo.png", width = "80px")
       ,tags$img(src = "LACDR_logo.png", width = "80px")
+      ,tags$p(
+        "We would appreciate your invaluable feedback. For any inquiries, please email Qinhao Wu: ",
+        tags$a(href = "mailto:q.wu@lacdr.leidenuniv.nl", "q.wu@lacdr.leidenuniv.nl")
+      )
     )),
     right = "2025",
     fixed = TRUE
@@ -554,7 +575,15 @@ ui <- dashboardPage(
       )
     )),
     
-    tabsetPanel(id = "displayMain",
+    fluidRow(
+      tabBox(id = "displayMain",
+           status = "navy",type = "tab",
+           title = tagList(actionButton(inputId = "saveSim", label = "Save", icon = tags$i(class = "fa-solid fa-floppy-disk"),
+                                style="color: #fff; background-color: #001f3f; border-color: #fff"
+                                , class = 'rightAlign', width = '120px'),
+                           br()),
+           # title = uiOutput("displayMainTitle"),
+           width = 12,collapsible = FALSE,
                 tabPanel(title = "Summary",
                          br(),
                          fluidRow(
@@ -580,6 +609,7 @@ ui <- dashboardPage(
                                solidHeader = TRUE,
                                fluidRow(
                                  column(7,
+                                        uiOutput(paste0("PKTitle", 1)),
                                         plotOutput(paste0("PK1"),height="350px")
                                  ),
                                  column(5,
@@ -610,7 +640,7 @@ ui <- dashboardPage(
                            )
                          )
                 )
-    )
+    ))
     
   )#dashboardBody
 )#ui

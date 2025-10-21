@@ -36,14 +36,16 @@ simulateReferenceModel <- function(dose, mod_meta, mod_settings, mod_unit, mod_p
   mod <- rxode2(model = paste(mod, "\n d/dt(auc) <- C_centr \n auc(0) <- 0 # Initial condition for AUC" ))
   # }, silent = TRUE)
   # sink()
+  inits <- rep(0,length(mod$state))
   
   cov <- c()
   for(i in 1:length(mod_settings$covariate$name)){
-    cov[mod_settings$covariate$name[i]] <- mod_settings$covariate$normalization[i]
+    cov[mod_settings$covariate$name[i]] <- as.numeric(mod_settings$covariate$normalization[i])
   }
 
-  
-  sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov), omega = mod_params$omega, sigma = mod_params$sigma)
+  sim_p  <- rxSolve(mod, events = ev, 
+                    params = c(mod_params$theta, cov),
+                    inits = inits, omega = mod_params$omega, sigma = mod_params$sigma)
   
   return(sim_p)
 }
@@ -156,8 +158,11 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
   tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
   # EC50 <- exp(mean(log(tempEC50)))
-  
+
   EC50 <- median(tempEC50)
+  if(!is.na(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    EC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50
+  }
   ecMin <- min(tempEC50)
   ecMax <- max(tempEC50)
   # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
@@ -220,19 +225,28 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   #calculate the steady concentration time
   t0.5 <- log(2)*Vd/CL
   steadyTime <- ceiling(t0.5*5)+tempDelay*24 # steady state: 5 times t-half
-print(steadyTime)
-print(tempD1)
+# print(steadyTime)
+# print(tempD1)
   if(steadyTime>=tempD1*24){
     steadyTime <- floor(tempD1*24-24)+tempDelay*24
   }
   minCon <- min(quantile_concentration$qt_025)
   maxCon <- max(quantile_concentration$qt_975)
-  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
-  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
+  cmax <- calMaxQuantile(quantile_concentration, steadyTime, digits=2)#max(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
+  cmin <- calMinQuantile(quantile_concentration, steadyTime, digits=2)#min(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime])
+  # cmax025 <- max(quantile_concentration$qt_025[quantile_concentration$Time >= steadyTime])
+  # cmin025 <- min(quantile_concentration$qt_025[quantile_concentration$Time >= steadyTime])
+  # cmax975 <- max(quantile_concentration$qt_975[quantile_concentration$Time >= steadyTime])
+  # cmin975 <- min(quantile_concentration$qt_975[quantile_concentration$Time >= steadyTime])
+  print(calMinQuantile(quantile_concentration, steadyTime, digits=2))
+  print(calMaxQuantile(quantile_concentration, steadyTime, digits=2))
   
   # check <- quantile_concentration[quantile_concentration$Time %in% c(steadyTime:(steadyTime+23)),]
-  AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+23)]
-  AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+tempII-1)]
+  # AUC_24 <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+23)]
+  # AUC_tau <- quantile_AUC$qt_50[quantile_AUC$Time >= steadyTime & quantile_AUC$Time < (steadyTime+tempII-1)]
+  AUC_24 <- calAUCQuantile(quantile_AUC, steadyTime,interval=24, partition=1, digits=2)
+  AUC_tau <- calAUCQuantile(quantile_AUC, steadyTime,interval=tempII, partition=1, digits=2)
+  # print(calAUCQuantile(quantile_AUC, steadyTime,interval=24, digits=2))
   
   #calculating the AUC and Cmax Cmin etc.
   tempCMax <- c()
@@ -266,13 +280,17 @@ print(tempD1)
     for(i in 1:length(tempDF)){
       tempTissue <- tempDF[[i]]
       
-      tempCMax <- append(tempCMax, max(tempTissue$qt_50[tempTissue$Time >= steadyTime])) 
-      tempCMin <- append(tempCMin, min(tempTissue$qt_50[tempTissue$Time >= steadyTime]))
+      # tempCMax <- append(tempCMax, max(tempTissue$qt_50[tempTissue$Time >= steadyTime])) 
+      # tempCMin <- append(tempCMin, min(tempTissue$qt_50[tempTissue$Time >= steadyTime]))
+      tempCMax <- append(tempCMax, calMaxQuantile(tempTissue, steadyTime, digits=2))
+      tempCMin <- append(tempCMin, calMinQuantile(tempTissue, steadyTime, digits=2))
       
-      partAUC24 <- AUC_24*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
-      partAUCtau <- AUC_tau*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
-      tempAUC24 <- append(tempAUC24, (partAUC24[length(partAUC24)] - partAUC24[1]))
-      tempAUCtau <- append(tempAUCtau, (partAUCtau[length(partAUCtau)] - partAUCtau[1]))
+      # partAUC24 <- AUC_24*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
+      # partAUCtau <- AUC_tau*tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient
+      # tempAUC24 <- append(tempAUC24, (partAUC24[length(partAUC24)] - partAUC24[1]))
+      # tempAUCtau <- append(tempAUCtau, (partAUCtau[length(partAUCtau)] - partAUCtau[1]))
+      tempAUC24 <- append(tempAUC24, calAUCQuantile(quantile_AUC, steadyTime,interval=24, partition=tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient, digits=2))
+      tempAUCtau <- append(tempAUCtau, calAUCQuantile(quantile_AUC, steadyTime,interval=tempII, partition=tissueParameter[tissueParameter$Tissue == unique(tempTissue$Tissue),]$Partition.coefficient, digits=2))
       
       tempSite <- append(tempSite, unique(tempTissue$Tissue))
     }
@@ -280,21 +298,23 @@ print(tempD1)
       tempPK[["Site"]] <- c("Plasma", tissueList)
       tempPK[["Cmin (mg/L)"]] <- append(cmin, tempCMin)
       tempPK[["Cmax (mg/L)"]] <- append(cmax, tempCMax)
-      tempPK[["AUCss,24 (mg*h/L)"]] <- append((AUC_24[length(AUC_24)] - AUC_24[1]), tempAUC24) #dose*f/cl
-      tempPK[["AUCss,tau (mg*h/L)"]] <- append((AUC_tau[length(AUC_tau)] - AUC_tau[1]), tempAUCtau)
+      tempPK[["AUCss,24 (mg*h/L)"]] <- append((AUC_24), tempAUC24) #dose*f/cl
+      tempPK[["AUCss,tau (mg*h/L)"]] <- append((AUC_tau), tempAUCtau)
     }else{
       tempPK[["Site"]] <- c("Plasma")
       tempPK[["Cmin (mg/L)"]] <- cmin
       tempPK[["Cmax (mg/L)"]] <- cmax
-      tempPK[["AUCss,24 (mg*h/L)"]] <- (AUC_24[length(AUC_24)] - AUC_24[1]) #dose*f/cl
-      tempPK[["AUCss,tau (mg*h/L)"]] <- (AUC_tau[length(AUC_tau)] - AUC_tau[1])
+      tempPK[["AUCss,24 (mg*h/L)"]] <- (AUC_24) #dose*f/cl
+      tempPK[["AUCss,tau (mg*h/L)"]] <- (AUC_tau)
     }
   }else{
     tempPK[["Site"]] <- c("Plasma")
-    tempPK[["Cmin (mg/L)"]] <- cmin
-    tempPK[["Cmax (mg/L)"]] <- cmax
-    tempPK[["AUCss,24 (mg*h/L)"]] <- (AUC_24[length(AUC_24)] - AUC_24[1]) #dose*f/cl
-    tempPK[["AUCss,tau (mg*h/L)"]] <- (AUC_tau[length(AUC_tau)] - AUC_tau[1])
+    tempPK[["Cmin,ss (mg/L)"]] <- cmin
+    tempPK[["Cmax,ss (mg/L)"]] <- cmax
+    # tempPK[["AUCss,24 (mg*h/L)"]] <- (AUC_24[length(AUC_24)] - AUC_24[1]) #dose*f/cl
+    # tempPK[["AUCss,tau (mg*h/L)"]] <- (AUC_tau[length(AUC_tau)] - AUC_tau[1])
+    tempPK[["AUCss,24 (mg*h/L)"]] <- (AUC_24) #dose*f/cl
+    tempPK[["AUCss,tau (mg*h/L)"]] <- (AUC_tau)
   }
 
   results <- c()
@@ -366,129 +386,4 @@ print(tempD1)
   }
 
   return(results)
-}
-
-#' get the input from the results, individual PTA
-#' @param pkData the input list of drug concentration
-#' @param threshold the input PTA threshold, such as EC50
-#' @return percentage of the time over threshold
-calPTA <- function(pkData, threshold){
-  numOver <- length(pkData[pkData >= threshold])
-  return(numOver/length(pkData))
-}
-
-#' calculate the AUC based on the offering 
-calAUC <- function(pkData, interval = 1){
-  a <- pkData
-  
-  sumAUC <- 0
-  for(i in 1:(length(a)-1)){
-    # if(a[i]<a[i+1]){
-    #   sumAUC <- sumAUC+(a[i]+a[i])*interval/2
-    # }else{
-      sumAUC <- sumAUC+(a[i]+a[i+1])*interval/2
-    # }
-  }
-  return(sumAUC)
-}
-
-summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ecName = 'EC90'){
-  
-  result <- c()
-  thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
-  
-  if(steadyStay){
-    #the PTA in the steady phase
-    for(j in 1:length(ptaTh)){
-      if(exactEC){
-        thList <- c(ec)
-      }
-      indData <- pk_data %>% group_by(id) %>% group_split
-      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
-      
-      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
-      for(i in 1:length(indData)){
-        tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
-      }
-      
-      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
-      tempPercentage <- colSums (tempInd, dims = 1)
-      
-      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
-      # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
-      result <- rbind(result, quantile_PTA)
-    }
-    
-  }else{
-    #the PTA in the first 24 hours
-    for(j in 1:length(ptaTh)){
-      if(exactEC){
-        thList <- c(ec)
-      }
-      indData <- pk_data %>% group_by(id) %>% group_split
-      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
-      
-      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
-      for(i in 1:length(indData)){
-        tempIndSim <- indData[[i]]
-        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time<=tau,]$C_centr, x)}))
-      }
-      
-      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
-      tempPercentage <- colSums (tempInd, dims = 1)
-      
-      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
-      # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
-      result <- rbind(result, quantile_PTA)
-    }
-  }
-  
-  return(result)
-}
-
-#' get the input from the results, estimated EC from PTA
-#' @param pkData the input list of drug concentration
-
-#' @return percentage of the time over threshold
-calEC <- function(thList, pta, indData, ptaTh, tau){
-  
-  
-  tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
-  for(i in 1:length(indData)){
-    tempIndSim <- indData[[i]]
-    tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
-  }
-  
-  tempInd <- ifelse(tempInd>=ptaTh, 1,0)
-  tempPercentage <- colSums(tempInd, dims = 1)
-  
-  value <- tempPercentage/length(indData)*100 #to make it into percentage
-  
-  return(value-pta)
-}
-summarisePTA.Full.Check <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ptaTarget = c(0.8,0.9,0.95,0.99)){
-  result <- c()
-  #the PTA in the steady phase
-  for(j in 1:length(ptaTh)){
-    
-    if(exactEC){
-      thList <- c(ec)
-    }
-    indData <- pk_data %>% group_by(id) %>% group_split
-    for(k in 1:length(ptaTarget)){
-      quantile_PTA <- data.frame(Concentration = NA, PTA = NA, Threshold = NA)
-      
-      tempSol <- uniroot(calEC, interval = c(0, 10)*ec, pta = ptaTarget[k], indData = indData, ptaTh = ptaTh[j], tau = tau)
-      
-      quantile_PTA$PTA <- ptaTarget[k]*100
-      quantile_PTA$Concentration <- tempSol$root
-      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
-      result <- rbind(result, quantile_PTA)
-    }
-    
-  }
-  return(result)
 }

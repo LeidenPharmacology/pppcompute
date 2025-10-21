@@ -29,19 +29,15 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
 mod_unit <- list(
-  tv.f = "",
   tv.ka = "1/h",
   tv.CL = "L/h",
   tv.Vc = "L",
   tv.Vp1 = "L",
   tv.Vp2 = "L",
   tv.CLd1 = "L/h",
-  tv.CLd2 = "L/h",
-  tv.fu = ""
+  tv.CLd2 = "L/h"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

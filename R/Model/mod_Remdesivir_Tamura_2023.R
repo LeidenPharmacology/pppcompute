@@ -24,17 +24,13 @@ mod_settings <- list(
   type_output = "Total", 
   fu = 1 
 )
-
 mod_unit <- list(
-  tv.f = "", 
   tv.CL.p = "L/h",
   tv.CL.pm = "L/h",
   tv.CL.m = "L/h",
   tv.V.p = "L",
-  tv.V.m = "L",
-  tv.fu = "" 
+  tv.V.m = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -86,7 +82,7 @@ mod <- rxode({
   C_centr.m <- centr.m/V.m * fu 
   C_centr.m_wt_res <- C_centr.m * (1 + prop.sd) + add.sd 
   
-  C_centr <- centr.m/V.m * fu 
+  C_centr <- C_centr.m
 })
 
 

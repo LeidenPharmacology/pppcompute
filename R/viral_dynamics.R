@@ -2,7 +2,7 @@ set.seed(32)
 rxode2::rxSetSeed(32)
 
 #' Viral Dynamic Model TCL
-simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaList = c(0.2^2, 0.2^2), T0, V0, DAY_init = 5,ar="IV"){
+simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaList = c(0.2^2, 0.2^2), T0, V0, DAY_init = 5,ar="IV",N=100){
   T0 <- T0
   V0 <- V0
   fu <- fu
@@ -58,12 +58,12 @@ simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaLi
   }
   ev$add.sampling(seq(0,(dose$D1)*24, by=0.1))
   # ev$add.sampling(seq(0,(25)*24, by=1))
-  ev <- ev%>%et(id=1:100)
+  ev <- ev%>%et(id=1:N)
 
   sim_p  <- rxSolve(modPKPD, Params, ev, inits, omega=omega)
   return(sim_p)
 }
-simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV"){
+simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV", N=100){
   
   inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
   inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
@@ -84,7 +84,7 @@ simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings
     }
   }
   ev$add.sampling(seq(0,(dose$D1)*24, 0.1))
-  ev <- ev%>%et(id=1:100)
+  ev <- ev%>%et(id=1:N)
 
   mod <- rxode2(model = paste(mod, tclModel))
 
@@ -108,9 +108,8 @@ simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings
   
   cov <- c()
   for(i in 1:length(mod_settings$covariate$name)){
-    cov[mod_settings$covariate$name[i]] <- mod_settings$covariate$normalization[i]
+    cov[mod_settings$covariate$name[i]] <- as.numeric(mod_settings$covariate$normalization[i])
   }
-  
   
   sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov, Params),inits = inits, omega = omega, sigma = mod_params$sigma)
   
@@ -128,7 +127,8 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
   tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
-  dose$D1 <- max(tempD1,floor(tempII/24))+tempDelay
+  dose$D1 <- max(tempD1,floor(tempII/24))
+  # dose$D1 <- tempD1
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
@@ -170,6 +170,9 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   if(isolate(input$virusECChoice) == "Minimum"){
     EC50 <- min(tempEC50)
   }
+  if(!is.na(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    EC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50
+  }
   # ecMin <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$from)
   # ecMax <- as.numeric(controlFlow$ecRecord[[drugNo]][1,]$to)
   # 
@@ -181,7 +184,7 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   #0807: add a new ifelse for switching viral dynamics model for a selected drug and selected virus 
   # The condition is based on nirmatrelvir with SARS-CoV-2
   # print(input$pdViralDynamicSelection)
-  if(input$pdViralDynamicSelection == "Default"){
+  if(isolate(input$pdViralDynamicSelection) == "Default"){
     if(controlFlow$drugRecord[[drugNo]]$modelSwitch == FALSE){
       pk_data <- simulateTCLModel(dose = dose,
                                   vd = Vd,
@@ -224,8 +227,8 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   }else{
     # 0807: The EC50 input is set back to median of EC50
     if(controlFlow$drugRecord[[drugNo]]$modelSwitch == FALSE){
-      pk_data <- simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N =100,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
-      pk_con <- simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N=100,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
+      pk_data <- simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N =100,omegaList = controlFlow$omega[[drugNo]],T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
+      pk_con <- simulateClinicalTrialControl(doseControl, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N=100,omegaList = controlFlow$omega[[drugNo]],T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
     }else{
       pk_data <- simulateClinicalTrialModel(dose = dose, 
                                             ec50 = EC50,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),N =100,
@@ -247,41 +250,64 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   }
   # print(head(pk_data))
   colnames(pk_con)[colnames(pk_con) == "time"] <- "Time"
-  time_points <- unique(pk_data$time)
-  #concentration and effect quantile df
-  # quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  quantile_virus <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  
-  for(i in 1:length(time_points)){
-    time_i <- time_points[i]
-    sim_time <- pk_data[pk_data$time==time_i,] %>% na.omit
-    qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
-    quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-    qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
-    if(qt[1]< 20){
-      qt[1] <- 20
-    }
-    if(qt[2]< 20){
-      qt[2] <- 20
-    }
-    if(qt[3]< 20){
-      qt[3] <- 20
-    }
-    quantile_virus[i,2:4] <- c(qt[1], qt[2], qt[3])
-    
-    qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
-    quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
-  }
+  colnames(pk_data)[colnames(pk_data) == "time"] <- "Time"
+  # time_points <- unique(pk_data$time)
+  # time_points <- time_points[time_points < dose$D1*24]
+  # #concentration and effect quantile df
+  # # quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # quantile_virus <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
+  # 
+  # for(i in 1:length(time_points)){
+  #   time_i <- time_points[i]
+  #   sim_time <- pk_data[pk_data$time==time_i,] %>% na.omit
+  #   qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
+  #   quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
+  #   
+  #   qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
+  #   if(qt[1]< 20){
+  #     qt[1] <- 20
+  #   }
+  #   if(qt[2]< 20){
+  #     qt[2] <- 20
+  #   }
+  #   if(qt[3]< 20){
+  #     qt[3] <- 20
+  #   }
+  #   quantile_virus[i,2:4] <- c(qt[1], qt[2], qt[3])
+  #   
+  #   qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
+  #   quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
+  # }
+  quantile_concentration <- pk_data%>%
+    group_by(Time) %>% # Calculate everything per time
+    summarize(
+      qt_50  = pmax(median(C_centr), 20),          # ensure minimum value is 20
+      qt_025 = pmax(quantile(C_centr, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(C_centr, 0.975), 20)   # ensure minimum value is 20
+    )
+  quantile_AUC <- pk_data%>%
+    group_by(Time) %>% # Calculate everything per time
+    summarize(
+      qt_50  = pmax(median(auc), 20),          # ensure minimum value is 20
+      qt_025 = pmax(quantile(auc, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(auc, 0.975), 20)   # ensure minimum value is 20
+    )
+  quantile_virus <- pk_data%>%
+    group_by(Time) %>% # Calculate everything per time
+    summarize(
+      qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
+    )
   #control group qt
   tempControl <- pk_con %>%
     group_by(Time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
     )
   # quantile_effect <- cbind(quantile_effect, site = "Total Plasma", EC50 = EC50)
   quantile_concentration <- cbind(quantile_concentration, site = "Total Plasma", EC50 = EC50)
@@ -309,10 +335,10 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   # 06/07: add the tissue of the viral dyanmics
   
   tempTab <- c()
-  tempTab[['Ts,mean (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_50"))
-  tempTab[['Ts,min (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_025"))
-  tempTab[['Ts,max (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_975"))
-  tempTab[['1-log drop (day)']] <- maxlogV$Time[1] - maxV$Time
+  tempTab[['Ts,mean (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_50"))/24.0
+  tempTab[['Ts,min (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_025"))/24.0
+  tempTab[['Ts,max (day)']] <- (calVLThreshold(quantile_virus, threshold = input$thresholdVirus, column = "qt_975"))/24.0
+  tempTab[['1-log drop (day)']] <- (maxlogV$Time[1] - maxV$Time)/24.0
   
   maxV25 <- quantile_virus[quantile_virus$qt_025 == max(quantile_virus$qt_025), ]
   maxlogV25 <- quantile_virus[quantile_virus$qt_025 <= max(quantile_virus$qt_025)/10, ] #log10 difference
@@ -320,15 +346,19 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   maxV975 <- quantile_virus[quantile_virus$qt_975 == max(quantile_virus$qt_975), ]
   maxlogV975 <- quantile_virus[quantile_virus$qt_975 <= max(quantile_virus$qt_975)/10, ] #log10 difference
   maxlogV975 <- maxlogV975[maxlogV975$Time>=maxV975$Time,] #sanity check the max log drop time point is not the growing part
-  # tempTab[['95%-ile']] <- paste0("(",format(maxlogV25$Time[1] - maxV25$Time, nsmall = 2),
-  #                                ", ",format(maxlogV975$Time[1] - maxV975$Time, nsmall = 2),")")
+  tempTab[['95%-ile']] <- paste0("(",format((maxlogV25$Time[1] - maxV25$Time)/24.0, nsmall = 4),
+                                 ", ",format((maxlogV975$Time[1] - maxV975$Time)/24.0, nsmall = 4),")")
   
   tempAUC <- c()
   # tempAUC[["AUCss,24 (mg*h/L)"]] <- append((AUC_24[length(AUC_24)] - AUC_24[1]), tempAUC24) #dose*f/cl
   # tempAUC[["AUCss,tau (mg*h/L)"]] <- append((AUC_tau[length(AUC_tau)] - AUC_tau[1]), tempAUCtau)
   # tempAUC[["AUCss,24 (mg*h/L)"]] <- (AUC_24[length(AUC_24)] - AUC_24[1]) #dose*f/cl
   # tempAUC[["AUCss,tau (mg*h/L)"]] <- (AUC_tau[length(AUC_tau)] - AUC_tau[1])
+  # 0930: AUC averaging out by days
   tempAUC <- quantile_AUC[length(quantile_AUC),]
+  tempAUC$qt_025 <- tempAUC$qt_025/dose$D1
+  tempAUC$qt_50 <- tempAUC$qt_50/dose$D1
+  tempAUC$qt_975 <- tempAUC$qt_975/dose$D1
 
   # quantile_virus$Time <- quantile_virus$Time/24.0
   
@@ -352,6 +382,7 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
 
 calVLThreshold <- function(quantile_virus, threshold, column = "qt_50"){
   vlLast <- quantile_virus[quantile_virus[[column]] >threshold,]
+  print(vlLast)
   if(nrow(vlLast)!=0){
     return(vlLast$Time[nrow(vlLast)])
   }else{

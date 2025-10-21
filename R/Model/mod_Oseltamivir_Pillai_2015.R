@@ -2,15 +2,15 @@
 mod_meta <- list(
   drug = "Oseltamivir",
   is.prodrug = TRUE, # oseltamivir carboxylate (OC) is major metabolite and active compound, also modelled
-  n.cmt = 3, # including depot (gut) cmt 
+  n.cmt = 2, # 
   is.covariate = TRUE, 
   population = "Pregnant and non-pregnant women", 
   route = "Oral", 
   author = "Pillai",
   year = "2015", 
   DOI = "https://doi.org/10.1111/bcp.12691",
-  journal = "British Journal of Clinical Pharmacology" , # write in full
-  description = "Developed using data from healthy subjects following oral or IV administration. Two-compartment model for the parent and three-compartment model for the active metabolite, linked with a metabolism compartment, and a first-pass metabolism compartment, with first-order absorption, conversion and elimination, incorporating probenecid co-administration as covariate, and interindividual variability on Ka, metabolic clearance of the parent, conversion rate and metabolite clearance."
+  journal = "British Journal of Clinical Pharmacology",
+  description = "Developed using data from pregnant and non-pregnant women following oral administration. One‑compartment models for both the parent and the active metabolite with first-order absorption, conversion and elimination, incorporating pregnancy status as covariate, and interindividual variability on all structural model parameters."
 )
 
 mod_settings <- list(
@@ -24,18 +24,12 @@ mod_settings <- list(
   type_output = "Total", 
   fu = 1 
 )
-
 mod_unit <- list(
-  tv.f = "",
-  tv.ka = "1/h",
   tv.CL.p = "L/h",
-  tv.fm = "" ,
   tv.CL.m = "L/h",
   tv.V.p = "L",
-  tv.V.m = "L",
-  tv.fu = ""
+  tv.V.m = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters

@@ -29,15 +29,11 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
 mod_unit <- list(
-  tv.RB = "",
   tv.ka = "1/h",
   tv.CL = "L/h",
-  tv.Vc = "L",
-  tv.fu = ""
+  tv.V = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -45,7 +41,7 @@ mod_params <- list(
     tv.RB = 1, # relative bioavailability
     tv.ka = 2.1, # absorption rate constant (/h)
     tv.CL = 34.4, # apparent OP clearance (L/h)
-    tv.Vc = 121, # volume of distribution of central compartment (L)
+    tv.V = 121, # volume of distribution of central compartment (L)
     tv.fu = mod_settings$fu # don't touch here
   ),
   ## random-effect parameters (in variance)
@@ -73,7 +69,7 @@ mod <- rxode({
   ## Define random effects
   ka <-  tv.ka * exp(eta.ka)
   CL <-  tv.CL * exp(eta.CL) 
-  V <-  tv.Vc * exp(eta.V) 
+  V <-  tv.V * exp(eta.V) 
   fu <- tv.fu
   RB  <- tv.RB
   

@@ -2,15 +2,15 @@
 mod_meta <- list(
   drug = "Oseltamivir",
   is.prodrug = TRUE, #if the model is built for prodrug or not 
-  n.cmt = 1, # number of compartments
+  n.cmt = 3, # number of compartments
   is.covariate = TRUE, # FALSE = no covariate;
-  population = "Healthy volunteers and influenza patients", # patient population
+  population = "Adults and children with influenza and healthy subjects", # patient population
   route = "Oral", # IV; Oral; 
   author = "Kamal", # last name of the first author
   year = "2013", # year of publication
   DOI = "https://doi.org/10.1128/AAC.02438-12",
-  journal = "Antimicrobial Agents and Chemotherapy",
-  description = "Developed using data from pregnant and non-pregnant women following oral administration. One‑compartment models for both the parent and the active metabolite with first-order absorption, conversion and elimination, incorporating pregnancy status as covariate, and interindividual variability on all structural model parameters."
+  journal = "Antimicrobial Agents and Chemotherapy", # write in full
+  description = "Developed using data from adults and children with influenza and healthy subjects following oral administration. Two‑compartment model for the parent and one-compartment model for the active metabolite with first-order absorption, conversion and elimination, incorporating body weight, CrCl and age as covariates, and interindividual variability on all structural model parameters."
 )
 
 mod_settings <- list(
@@ -30,15 +30,13 @@ mod_settings <- list(
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
 mod_unit <- list(
-  tv.f = "",
   tv.ka = "1/h",
   tv.CLp = "L/h",
   tv.Vcp = "L",
   tv.CLd = "L/h",
   tv.Vp = "L",
   tv.CLm = "L/h",
-  tv.Vcm = "L",
-  tv.fu = ""
+  tv.Vcm = "L"
 )
 ## Model parameters
 mod_params <- list(

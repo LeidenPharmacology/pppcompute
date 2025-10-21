@@ -1,25 +1,16 @@
 ## Meta data
 mod_meta <- list(
   drug = "Remdesivir",
-  # is.prodrug = F, #if the model is built for prodrug or not 
-  # n.cmt = 2, # number of compartments
-  # # absorption
-  # is.covariate = FALSE, # FALSE = no covariate;
-  population = "COVID-19 patient", # patient population
+  is.prodrug = TRUE, #if the model is built for prodrug or not 
+  n.cmt = 2, # number of compartments
+  is.covariate = TRUE, # FALSE = no covariate;
+  population = "Hospitalized COVID-19 patients", # patient population
   route = "IV", # IV; Oral; 
   author = "Leegwater", # last name of the first author
   year = "2022", # year of publication
-  DOI = "https://journals.asm.org/doi/10.1128/aac.00254-22",
-  journal = "Antimicrobial agents and chemotherapy" # write in full
-)
-
-mod_unit <- list(
-  tv.CL.Rem = "L/h",
-  tv.V.Rem = "L",
-  tv.CL.GS = "L/h",
-  tv.V2.GS = "L",
-  tv.GFR = "",
-  tv.fu = ""
+  DOI = "https://doi.org/10.1128/aac.00254-22",
+  journal = "Antimicrobial Agents and Chemotherapy", # write in full
+  description = "Developed using data from hospitalized adults with COVID-19 following IV administration. One-compartment models for both the parent and the active metabolite (GS‐441524), with first-order conversion and elimination, incorporating eGFR as covariate, and interindividual variability on nonrenal CL_parent, V_parent, CL_metabolite and V_metabolite."
 )
 
 mod_settings <- list(
@@ -59,7 +50,12 @@ mod_params <- list(
     add.sd.GS ~ c(0.014)#GS
   )
 )
-
+mod_unit <- list(
+  tv.CL.Rem = "L/h",
+  tv.V.Rem = "L",
+  tv.CL.GS = "L/h",
+  tv.V2.GS = "L"
+)
 ## Model
 mod <- rxode({
   ## Define random effects
@@ -85,6 +81,7 @@ mod <- rxode({
   DV_REM ~ centr/V + add.sd.Rem
   DV_GS44 ~ peri1/V2 + add.sd.GS
   
+  # 0801: for C_centr 
   C_centr <- centr/V * fu
 })
 

@@ -128,7 +128,7 @@ simulateClinicalTrialModel <- function(dose, ec50, T0, V0, N, mod_meta, mod_sett
   
   cov <- c()
   for(i in 1:length(mod_settings$covariate$name)){
-    cov[mod_settings$covariate$name[i]] <- mod_settings$covariate$normalization[i]
+    cov[mod_settings$covariate$name[i]] <- as.numeric(mod_settings$covariate$normalization[i])
   }
   
   sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov, Params),inits = inits, omega = omega, sigma = mod_params$sigma)
@@ -148,7 +148,7 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
   tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
-  dose$D1 <- max(tempD1,floor(tempII/24))+tempDelay
+  dose$D1 <- max(tempD1,floor(tempII/24))
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
@@ -182,7 +182,13 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   FBio <- controlFlow$drugRecord[[drugNo]]$FBio
   Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
   CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
-  
+  if(!isTruthy(FBio)){
+    FBio <- 1
+  }
+  ka <- controlFlow$drugRecord[[drugNo]]$ka
+  if(!isTruthy(ka)){
+    ka <- 1
+  }
   # if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
   #   Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
   #   CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
@@ -197,13 +203,17 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   if(isolate(input$virusECChoice) == "Minimum"){
     EC50 <- min(tempEC50)
   }
-  
+  if(isTruthy(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    EC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50
+  }
+  drugConNo <- drugNo
   # Control Group Dose
   if(input$controlSelectionCT == "No Treatment"){
     fuCon <- fu
     FBioCon <- FBio
     VdCon <- Vd
     CLCon <- CL
+    kaCon <- ka
     EC50Con <- EC50
   }else{
     conNo <- as.numeric(readr::parse_number(input$controlSelectionCT))
@@ -213,6 +223,13 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
     FBioCon <- controlFlow$drugRecord[[drugConNo]]$FBio
     VdCon <- controlFlow$drugRecord[[drugConNo]]$Vd    # L; only for DrugBank and also times kg or not
     CLCon <- controlFlow$drugRecord[[drugConNo]]$CL   # L/hr
+    if(!isTruthy(FBioCon)){
+      FBioCon <- 1
+    }
+    kaCon <- controlFlow$drugRecord[[drugConNo]]$ka
+    if(!isTruthy(kaCon)){
+      kaCon <- 1
+    }
     
     if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == TRUE){
       VdCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
@@ -222,13 +239,9 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
     tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
     # EC50 <- exp(mean(log(tempEC50)))
     EC50Con <- median(tempEC50Con) #* input$virusScaling
-    # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
-    # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
-    # 
-    # if(input$targetEC == 'EC50'){
-    #   ecMinCon <- ecMinCon/(90/(100-90))^(sqrt(1))
-    #   ecMaxCon <- ecMaxCon/(90/(100-90))^(sqrt(1))
-    # }
+    if(isTruthy(controlFlow$drugRecord[[drugConNo]]$modifyEC50)){
+      EC50Con <- controlFlow$drugRecord[[drugConNo]]$modifyEC50
+    }
   }
   
   nProportion <- input$controlGroupCT/input$treatmentGroupCT #input the ratio between control and treatment group
@@ -258,10 +271,71 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       rxSetSeed(i)
       
       controlGroup <- suppressWarnings(
-        simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, N) 
+        if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == FALSE){
+          if(isolate(input$pdViralDynamicSelection) != "Default"){
+            # simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, N=input$controlGroupPower)
+            simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon,ka = kaCon, ec50 = EC50Con, N =N,omegaList = controlFlow$omega[[drugConNo]],
+                                         T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugConNo]]$ar)
+          }else{
+            # simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+            simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ka = kaCon,ec50 = EC50Con,omegaList = controlFlow$omega[[drugConNo]],
+                             T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = doseControl$Delay1, ar = controlFlow$drugRecord[[drugConNo]]$ar,N =N)
+          }
+        }else{
+          if(isolate(input$pdViralDynamicSelection) != "Default"){
+            simulateClinicalTrialModel(dose = doseControl,
+                                       ec50 = EC50Con,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),N =N,
+                                       mod_meta = controlFlow$loadModel[[drugConNo]]$mod_meta,
+                                       mod_settings = controlFlow$loadModel[[drugConNo]]$mod_settings,
+                                       mod_unit = controlFlow$loadModel[[drugConNo]]$mod_unit,
+                                       mod_params = controlFlow$loadModel[[drugConNo]]$mod_params,
+                                       mod = (controlFlow$loadModel[[drugConNo]]$mod),
+                                       ar = controlFlow$drugRecord[[drugConNo]]$ar)
+          }else{
+            simulateTCLReferenceModel(dose = doseControl,
+                                      ec50 = EC50Con,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),
+                                      mod_meta = controlFlow$loadModel[[drugConNo]]$mod_meta,
+                                      mod_settings = controlFlow$loadModel[[drugConNo]]$mod_settings,
+                                      mod_unit = controlFlow$loadModel[[drugConNo]]$mod_unit,
+                                      mod_params = controlFlow$loadModel[[drugConNo]]$mod_params,
+                                      mod = (controlFlow$loadModel[[drugConNo]]$mod),
+                                      ar = controlFlow$drugRecord[[drugConNo]]$ar, N = N)
+          }
+        }
+        
       )
       treatmentGroup <- suppressWarnings(
-        simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, N/nProportion)
+        if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == FALSE){
+          if(isolate(input$pdViralDynamicSelection) != "Default"){
+            simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N =N/nProportion,omegaList = controlFlow$omega[[drugNo]],
+                                         T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
+            #dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, N, omegaList = c(0.2^2, 0.2^2), T0 = 1e7, V0 = 3000,ar="IV"
+          }else{
+            simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu,FBio = FBio,ka = ka,ec50 = EC50,omegaList = controlFlow$omega[[drugNo]],
+                             T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = dose$Delay1, ar = controlFlow$drugRecord[[drugNo]]$ar,N =N/nProportion)
+          }
+        }else{
+          if(isolate(input$pdViralDynamicSelection) != "Default"){
+            simulateClinicalTrialModel(dose = dose,
+                                       ec50 = EC50,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),N =N/nProportion,
+                                       mod_meta = controlFlow$loadModel[[drugNo]]$mod_meta,
+                                       mod_settings = controlFlow$loadModel[[drugNo]]$mod_settings,
+                                       mod_unit = controlFlow$loadModel[[drugNo]]$mod_unit,
+                                       mod_params = controlFlow$loadModel[[drugNo]]$mod_params,
+                                       mod = (controlFlow$loadModel[[drugNo]]$mod),
+                                       ar = controlFlow$drugRecord[[drugNo]]$ar)
+          }else{
+            simulateTCLReferenceModel(dose = doseControl,
+                                      ec50 = EC50,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),
+                                      mod_meta = controlFlow$loadModel[[drugNo]]$mod_meta,
+                                      mod_settings = controlFlow$loadModel[[drugNo]]$mod_settings,
+                                      mod_unit = controlFlow$loadModel[[drugNo]]$mod_unit,
+                                      mod_params = controlFlow$loadModel[[drugNo]]$mod_params,
+                                      mod = (controlFlow$loadModel[[drugNo]]$mod),
+                                      ar = controlFlow$drugRecord[[drugNo]]$ar, N =N/nProportion)
+          }
+        }
+
       )
       
       vg1 <- c()
@@ -291,16 +365,16 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       group_by(time) %>% # Calculate everything per time
       summarize(
         qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
       )
     controlGroupRec <- rbind(controlGroupRec, tempControl)
     tempTreatment <- treatmentGroup %>%
       group_by(time) %>% # Calculate everything per time
       summarize(
         qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
       )
     treatmentGroupRec <- rbind(treatmentGroupRec, tempTreatment)
     
@@ -424,7 +498,7 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   tempII <- controlFlow$treatmentRecord[[tempNo]]$interval
   tempDelay <- controlFlow$treatmentRecord[[tempNo]]$Delay
   
-  dose$D1 <- max(tempD1,floor(tempII/24))+tempDelay
+  dose$D1 <- max(tempD1,floor(tempII/24))
   dose$nbr1 <- floor((tempD1*24)%/%tempII)
   dose$ii1 <- tempII
   dose$Delay1 <- tempDelay
@@ -458,7 +532,14 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   FBio <- controlFlow$drugRecord[[drugNo]]$FBio
   Vd <- controlFlow$drugRecord[[drugNo]]$Vd    # L; only for DrugBank and also times kg or not
   CL <- controlFlow$drugRecord[[drugNo]]$CL   # L/hr
-  
+
+  if(!isTruthy(FBio)){
+    FBio <- 1
+  }
+  ka <- controlFlow$drugRecord[[drugNo]]$ka
+  if(!isTruthy(ka)){
+    ka <- 1
+  }
   # if(controlFlow$drugRecord[[drugNo]]$modelSwitch == TRUE){
   #   Vd <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
   #   CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[["tv.CL"]]   # L/hr
@@ -473,14 +554,19 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   if(isolate(input$virusECChoice) == "Minimum"){
     EC50 <- min(tempEC50)
   }
-  
+  if(isTruthy(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    EC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50
+  }
+  drugConNo <- drugNo
   # Control Group Dose
   if(input$controlSelectionPower == "No Treatment"){
     fuCon <- fu
     FBioCon <- FBio
     VdCon <- Vd
     CLCon <- CL
+    kaCon <- ka
     EC50Con <- EC50
+    
   }else{
     conNo <- as.numeric(readr::parse_number(input$controlSelectionPower))
     drugConNo <- controlFlow$treatmentRecord[[conNo]]$drugSelect
@@ -489,6 +575,14 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     FBioCon <- controlFlow$drugRecord[[drugConNo]]$FBio
     VdCon <- controlFlow$drugRecord[[drugConNo]]$Vd    # L; only for DrugBank and also times kg or not
     CLCon <- controlFlow$drugRecord[[drugConNo]]$CL   # L/hr
+    # FBio <- controlFlow$drugRecord[[drugConNo]]$FBio
+    if(!isTruthy(FBioCon)){
+      FBioCon <- 1
+    }
+    kaCon <- controlFlow$drugRecord[[drugConNo]]$ka
+    if(!isTruthy(kaCon)){
+      kaCon <- 1
+    }
     
     if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == TRUE){
       VdCon <- controlFlow$loadModel[[drugConNo]]$mod_params$theta[["tv.Vc"]]   # L; only for DrugBank and also times kg or not
@@ -498,13 +592,9 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     tempEC50Con <- as.numeric(controlFlow$ecHist[[drugConNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
     # EC50 <- exp(mean(log(tempEC50)))
     EC50Con <- median(tempEC50Con) #* input$virusScaling
-    # ecMinCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$from)
-    # ecMaxCon <- as.numeric(controlFlow$ecRecord[[drugConNo]][1,]$to)
-    # 
-    # if(input$targetEC == 'EC50'){
-    #   ecMinCon <- ecMinCon/(90/(100-90))^(sqrt(1))
-    #   ecMaxCon <- ecMaxCon/(90/(100-90))^(sqrt(1))
-    # }
+    if(isTruthy(controlFlow$drugRecord[[drugConNo]]$modifyEC50)){
+      EC50Con <- controlFlow$drugRecord[[drugConNo]]$modifyEC50
+    }
   }
   
   # nProportion <- input$controlGroupCT/input$treatmentGroupCT #input the ratio between control and treatment group
@@ -517,40 +607,115 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   controlRec <- c()
   treatmentRec <- c()
   simRecord <- rep(0,nSim)
+  # print(EC50Con)
   for(i in 1:nSim){
     update_modal_progress(i/nSim, text = paste0("Simulation round: ",i,"/",nSim))
     set.seed(i)
     rxSetSeed(i)
-    req(input$virusFamilyInput)
+    # req(input$virusFamilyInput)
+    
     controlGroup <- suppressWarnings(
-      if(input$virusFamilyInput == "Coronaviridae"){
-        simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, input$controlGroupPower)
+      if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == FALSE){
+        if(isolate(input$pdViralDynamicSelection) != "Default"){
+          # simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, N=input$controlGroupPower)
+          simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon,ka = kaCon, ec50 = EC50Con, N =isolate(input$controlGroupPower),omegaList = controlFlow$omega[[drugConNo]],
+                                       T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugConNo]]$ar)
+        }else{
+          # simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+          simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ka = kaCon,ec50 = EC50Con,omegaList = controlFlow$omega[[drugConNo]],
+                           T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = doseControl$Delay1, ar = controlFlow$drugRecord[[drugConNo]]$ar,N =isolate(input$controlGroupPower))
+        }
       }else{
-        simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+        if(isolate(input$pdViralDynamicSelection) != "Default"){
+          simulateClinicalTrialModel(dose = doseControl,
+                                     ec50 = EC50Con,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),N =isolate(input$controlGroupPower),
+                                     mod_meta = controlFlow$loadModel[[drugConNo]]$mod_meta,
+                                     mod_settings = controlFlow$loadModel[[drugConNo]]$mod_settings,
+                                     mod_unit = controlFlow$loadModel[[drugConNo]]$mod_unit,
+                                     mod_params = controlFlow$loadModel[[drugConNo]]$mod_params,
+                                     mod = (controlFlow$loadModel[[drugConNo]]$mod),
+                                     ar = controlFlow$drugRecord[[drugConNo]]$ar)
+        }else{
+          simulateTCLReferenceModel(dose = doseControl,
+                                    ec50 = EC50Con,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),
+                                    mod_meta = controlFlow$loadModel[[drugConNo]]$mod_meta,
+                                    mod_settings = controlFlow$loadModel[[drugConNo]]$mod_settings,
+                                    mod_unit = controlFlow$loadModel[[drugConNo]]$mod_unit,
+                                    mod_params = controlFlow$loadModel[[drugConNo]]$mod_params,
+                                    mod = (controlFlow$loadModel[[drugConNo]]$mod),
+                                    ar = controlFlow$drugRecord[[drugConNo]]$ar, N = isolate(input$controlGroupPower))
+        }
       }
+      
     )
-    print(head(controlGroup))
+    treatmentGroup <- suppressWarnings(
+      if(controlFlow$drugRecord[[drugConNo]]$modelSwitch == FALSE){
+        if(isolate(input$pdViralDynamicSelection) != "Default"){
+          simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N =isolate(input$treatmentGroupPower),omegaList = controlFlow$omega[[drugNo]],
+                                       T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
+          #dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, N, omegaList = c(0.2^2, 0.2^2), T0 = 1e7, V0 = 3000,ar="IV"
+        }else{
+          simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu,FBio = FBio,ka = ka,ec50 = EC50,omegaList = controlFlow$omega[[drugNo]],
+                           T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = dose$Delay1, ar = controlFlow$drugRecord[[drugNo]]$ar,N =isolate(input$treatmentGroupPower))
+        }
+      }else{
+        if(isolate(input$pdViralDynamicSelection) != "Default"){
+          simulateClinicalTrialModel(dose = dose,
+                                     ec50 = EC50,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),N =isolate(input$treatmentGroupPower),
+                                     mod_meta = controlFlow$loadModel[[drugNo]]$mod_meta,
+                                     mod_settings = controlFlow$loadModel[[drugNo]]$mod_settings,
+                                     mod_unit = controlFlow$loadModel[[drugNo]]$mod_unit,
+                                     mod_params = controlFlow$loadModel[[drugNo]]$mod_params,
+                                     mod = (controlFlow$loadModel[[drugNo]]$mod),
+                                     ar = controlFlow$drugRecord[[drugNo]]$ar)
+        }else{
+          simulateTCLReferenceModel(dose = doseControl,
+                                    ec50 = EC50,T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad),
+                                    mod_meta = controlFlow$loadModel[[drugNo]]$mod_meta,
+                                    mod_settings = controlFlow$loadModel[[drugNo]]$mod_settings,
+                                    mod_unit = controlFlow$loadModel[[drugNo]]$mod_unit,
+                                    mod_params = controlFlow$loadModel[[drugNo]]$mod_params,
+                                    mod = (controlFlow$loadModel[[drugNo]]$mod),
+                                    ar = controlFlow$drugRecord[[drugNo]]$ar, N =isolate(input$treatmentGroupPower))
+        }
+      }
+      
+    )
+    # controlGroup <- suppressWarnings(
+    #   if(input$virusFamilyInput == "Coronaviridae"){
+    #     # simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon, ec50 = EC50Con, N=input$controlGroupPower)
+    #     simulateClinicalTrialControl(doseControl, VdCon, CLCon,fu=fuCon, FBio = FBioCon,ka = kaCon, ec50 = EC50Con, N =isolate(input$controlGroupPower),omegaList = controlFlow$omega[[drugConNo]],
+    #                                  T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugConNo]]$ar)
+    #   }else{
+    #     # simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ec50 = EC50Con,T0 = 1e7, V0 = 3000, DAY_init = doseControl$Delay1)
+    #     simulateTCLModel(dose = doseControl,vd = VdCon,cl = CLCon,fu = fuCon,FBio = FBioCon,ka = kaCon,ec50 = EC50Con,omegaList = controlFlow$omega[[drugConNo]],
+    #                      T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = doseControl$Delay1, ar = controlFlow$drugRecord[[drugConNo]]$ar,N =isolate(input$controlGroupPower))
+    #   }
+    # )
+    # print(head(controlGroup))
     tempControl <- controlGroup %>%
       group_by(time) %>% # Calculate everything per time
       summarize(
         qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
       )
     controlRec <- rbind(controlRec, tempControl)
-    treatmentGroup <- suppressWarnings(
-      if(input$virusFamilyInput == "Coronaviridae"){
-        simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio, ec50 = EC50, input$treatmentGroupPower)
-      }else{
-        simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu, FBio = FBio,ec50 = EC50,T0 = 1e7, V0 = 3000, DAY_init = dose$Delay1)
-      }
-    )
+    # treatmentGroup <- suppressWarnings(
+    #   if(input$virusFamilyInput == "Coronaviridae"){
+    #     simulateClinicalTrialControl(dose, Vd, CL,fu=fu, FBio = FBio,ka = ka, ec50 = EC50, N =isolate(input$treatmentGroupPower),omegaList = controlFlow$omega[[drugNo]],
+    #                                  T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), ar = controlFlow$drugRecord[[drugNo]]$ar)
+    #   }else{
+    #     simulateTCLModel(dose = dose,vd = Vd,cl = CL,fu = fu,FBio = FBio,ka = ka,ec50 = EC50,omegaList = controlFlow$omega[[drugNo]],
+    #                      T0 = isolate(input$cellNumber), V0 = isolate(input$viralLoad), DAY_init = dose$Delay1, ar = controlFlow$drugRecord[[drugNo]]$ar,N =isolate(input$treatmentGroupPower))
+    #   }
+    # )
     tempTreatment <- treatmentGroup %>%
       group_by(time) %>% # Calculate everything per time
       summarize(
         qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-        qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-        qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+        qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+        qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
       )
     treatmentRec <- rbind(treatmentRec, tempTreatment)
     
@@ -633,15 +798,15 @@ empiricalPower <- function(input, output, controlFlow, currentNo = 1){
     group_by(time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
     ) # 97.5 percentile
   quantile_treatment <- treatmentGroup %>%
     group_by(time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(V, 0.25), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(V, 0.75), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
     ) # 97.5 percentile
   quantile_control <- cbind(quantile_control, data.frame(init = -1))
   quantile_treatment <- cbind(quantile_treatment, data.frame(init = currentNo))

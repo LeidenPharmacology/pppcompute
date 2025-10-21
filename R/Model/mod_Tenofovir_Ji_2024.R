@@ -12,6 +12,7 @@ mod_meta <- list(
   journal = "Clinical Pharmacology in Drug Development", # write in full
   description = "Developed using data from healthy adults following oral administration. One‑compartment model for the parent and two-compartment model for the active metabolite, with transit-compartment absorption and first-order conversion and elimination, incorporating body weight, sex, and food status as covariates, and interindividual variability on mean transit time, n transit compartments, CL_parent, CL_metabolite and Vc_metabolite."
 )
+
 mod_settings <- list(
   prodrug = c("Tenofovirr"), # leave blank if absent
   cmt_dosing = c("depot"), # "depot" = Oral; "centr" = IV; The order should match with the prodrug names
@@ -23,24 +24,15 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
 mod_unit <- list(
-  tv.f   = "",
   tv.mtt = "h",
-  tv.n   = "",
   tv.CL  = "L/h",
   tv.V   = "L",
   tv.CLm = "L/h",
   tv.Q   = "L/h",
   tv.Vcm = "L",
-  tv.Vpm = "L",
-  tv.GEND= "",
-  tv.FOOD.f  = "",
-  tv.FOOD.mtt= ="",
-  tv.FOOD.CL  =  "",
-  tv.fu = ""
+  tv.Vpm = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -105,6 +97,7 @@ mod <- rxode({
   ## Define output
   C_TAF <- centr.taf/V * (1+prop.taf) + add.taf
   C_TFV <- centr.tfv/Vcm * (1+prop.tfv) + add.tfv
+  
   
   C_centr <- centr.tfv/Vcm
 })

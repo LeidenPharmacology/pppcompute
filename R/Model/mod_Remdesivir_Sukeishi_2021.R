@@ -45,7 +45,10 @@ mod_params <- list(
     prop.sd ~ c(0.152)#Rem
   )
 )
-
+mod_unit <- list(
+  tv.CL.Rem = "L/h",
+  tv.V.Rem = "L"
+)
 ## Model
 mod <- rxode({
 
@@ -68,6 +71,8 @@ mod <- rxode({
     
   ## Define output
   DV ~ centr/V *(1+prop.sd)
+  
+  C_centr <- centr/V * fu
 })
 
 

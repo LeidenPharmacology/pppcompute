@@ -1,6 +1,6 @@
 ## Meta data
 mod_meta <- list(
-  drug = "Baloxavir",
+  drug = "Baloxavir marboxil",
   is.prodrug = FALSE, #if the model is built for prodrug or not 
   n.cmt = 2, # number of compartments
   is.covariate = TRUE, # FALSE = no covariate;
@@ -25,6 +25,14 @@ mod_settings <- list(
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
 
+mod_unit <- list(
+  tv.CL = "L/h",
+  tv.Vc = "L",
+  tv.Q  = "L/h",
+  tv.Vp  = "L",
+  tv.ka  = "1/h",
+  tv.alag = "h"
+)
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -79,6 +87,8 @@ mod <- rxode({
     
   ## Define output
   DV ~ centr/Vc + add.sd
+  
+  C_centr <- centr/Vc
 })
 
 

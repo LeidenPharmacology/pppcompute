@@ -3,11 +3,17 @@ library(reticulate)
 
 # It needs to be in a global environment setup
 pyDetect <- FALSE
-py_require(c("qsprpred==3.0.2", "ml2json==0.3.2"), python_version = "3.10.14")
-pyDetect <- length("pkpredict" %in% conda_list())>0 # This is for the checking of environment
-use_condaenv("pkpredict")
-setwd(dirname(rstudioapi::getActiveDocumentContext()$path))
-calcpk <- import("calculate_pk")
+tryCatch({
+  py_require(c("qsprpred==3.0.2", "ml2json==0.3.2"), python_version = "3.10.14")
+  pyDetect <- length("pkpredict" %in% conda_list())>0 # This is for the checking of environment
+  use_condaenv("pkpredict")
+  setwd(dirname(rstudioapi::getActiveDocumentContext()$path))
+  calcpk <- import("calculate_pk")
+}, error = function(e) {
+  pyDetect <- FALSE
+  return(NULL)  # return something safe
+})
+
 
 fmt<-function(x){format(x,nsmall = 2,scientific = FALSE)}
 
@@ -27,7 +33,7 @@ viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/m
   vp <- c()
   vp <- ggplot(data=virusExtra$virus_qt,aes(x=Time, color = group, fill = group))+
     geom_line(aes(y=qt_50), linetype=1, linewidth=1)+
-    geom_ribbon(aes(ymin=qt_025, ymax=qt_975), alpha = 0.2)+
+    geom_ribbon(aes(ymin=qt_025, ymax=qt_975), alpha = 0.2, colour = NA)+
     scale_color_manual(name = "",labels = c("No Treatment", "Treatment"), values = c("#E69965","#11772D")) +
     scale_fill_manual(name = "",labels = c("No Treatment", "Treatment"), values = c("#E69965","#11772D")) +
     xlab("Time (day)")+
@@ -43,7 +49,7 @@ viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/m
   
   vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
     annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
-  vp <- vp+geom_text(aes(y=timeLimit, x=unique(delayTime), label = "Drug"), colour = "orange", hjust = 1, size = 5, nudge_x = 0) +
+  vp <- vp+geom_text(aes(y=timeLimit, x=unique(delayTime), label = "First Dose"), colour = "orange", hjust = 2, size = 5, nudge_x = 0) +
     geom_vline(xintercept = unique(delayTime), linetype = "dashed", linewidth = 1, colour = "orange")
   vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
   return(vp)
@@ -246,6 +252,155 @@ ptaTable <- function(testDF, controlFlow){
   return(rltTab)
 }
 
+#' get the input from the results, individual PTA
+#' @param pkData the input list of drug concentration
+#' @param threshold the input PTA threshold, such as EC50
+#' @return percentage of the time over threshold
+calPTA <- function(pkData, threshold){
+  numOver <- length(pkData[pkData >= threshold])
+  return(numOver/length(pkData))
+}
+
+#' calculate the AUC based on the offering 
+calAUC <- function(pkData, interval = 1){
+  a <- pkData
+  
+  sumAUC <- 0
+  for(i in 1:(length(a)-1)){
+    # if(a[i]<a[i+1]){
+    #   sumAUC <- sumAUC+(a[i]+a[i])*interval/2
+    # }else{
+    sumAUC <- sumAUC+(a[i]+a[i+1])*interval/2
+    # }
+  }
+  return(sumAUC)
+}
+
+summarisePTA <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ecName = 'EC90'){
+  
+  result <- c()
+  thList <- c(0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)*ec
+  
+  if(steadyStay){
+    #the PTA in the steady phase
+    for(j in 1:length(ptaTh)){
+      if(exactEC){
+        thList <- c(ec)
+      }
+      indData <- pk_data %>% group_by(id) %>% group_split
+      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
+      
+      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
+      for(i in 1:length(indData)){
+        tempIndSim <- indData[[i]]
+        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
+      }
+      
+      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
+      tempPercentage <- colSums (tempInd, dims = 1)
+      
+      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
+      # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
+      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
+      result <- rbind(result, quantile_PTA)
+    }
+    
+  }else{
+    #the PTA in the first 24 hours
+    for(j in 1:length(ptaTh)){
+      if(exactEC){
+        thList <- c(ec)
+      }
+      indData <- pk_data %>% group_by(id) %>% group_split
+      quantile_PTA <- data.frame(Concentration = thList, PTA = NA, Threshold = NA)
+      
+      tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
+      for(i in 1:length(indData)){
+        tempIndSim <- indData[[i]]
+        tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time<=tau,]$C_centr, x)}))
+      }
+      
+      tempInd <- ifelse(tempInd>=ptaTh[j], 1,0)
+      tempPercentage <- colSums (tempInd, dims = 1)
+      
+      quantile_PTA$PTA <- tempPercentage/length(indData)*100 #to make it into percentage
+      # quantile_PTA$Threshold <- as.factor(ptaTh[j]*100)
+      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ ", ecName)
+      result <- rbind(result, quantile_PTA)
+    }
+  }
+  
+  return(result)
+}
+
+#' get the input from the results, estimated EC from PTA
+#' @param pkData the input list of drug concentration
+
+#' @return percentage of the time over threshold
+calEC <- function(thList, pta, indData, ptaTh, tau){
+  
+  
+  tempInd <- matrix(0L, nrow = length(indData), ncol = length(thList))
+  for(i in 1:length(indData)){
+    tempIndSim <- indData[[i]]
+    tempInd[i,] <- unlist(lapply(thList, function(x){calPTA(tempIndSim[tempIndSim$time>tau,]$C_centr, x)}))
+  }
+  
+  tempInd <- ifelse(tempInd>=ptaTh, 1,0)
+  tempPercentage <- colSums(tempInd, dims = 1)
+  
+  value <- tempPercentage/length(indData)*100 #to make it into percentage
+  
+  return(value-pta)
+}
+summarisePTA.Full.Check <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 24, steadyStay = FALSE, exactEC = FALSE, ptaTarget = c(0.8,0.9,0.95,0.99)){
+  result <- c()
+  #the PTA in the steady phase
+  for(j in 1:length(ptaTh)){
+    
+    if(exactEC){
+      thList <- c(ec)
+    }
+    indData <- pk_data %>% group_by(id) %>% group_split
+    for(k in 1:length(ptaTarget)){
+      quantile_PTA <- data.frame(Concentration = NA, PTA = NA, Threshold = NA)
+      
+      tempSol <- uniroot(calEC, interval = c(0, 10)*ec, pta = ptaTarget[k], indData = indData, ptaTh = ptaTh[j], tau = tau)
+      
+      quantile_PTA$PTA <- ptaTarget[k]*100
+      quantile_PTA$Concentration <- tempSol$root
+      quantile_PTA$Threshold <- paste0(ptaTh[1]*100, "% fT ≥ EC90")
+      result <- rbind(result, quantile_PTA)
+    }
+    
+  }
+  return(result)
+}
+
+calMinQuantile <- function(quantile_concentration, steadyTime, digits = 2){
+  cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  cmin025 <- min(quantile_concentration$qt_025[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  cmin975 <- min(quantile_concentration$qt_975[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  
+  return(paste0(format(cmin, nsmall = digits), " (",format(cmin025, nsmall = digits),", ",format(cmin975, nsmall = digits),")"))
+}
+calMaxQuantile <- function(quantile_concentration, steadyTime, digits = 2){
+  cmax <- max(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  cmax025 <- max(quantile_concentration$qt_025[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  cmax975 <- max(quantile_concentration$qt_975[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
+  
+  return(paste0(format(cmax, nsmall = digits), " (",format(cmax025, nsmall = digits),", ",format(cmax975, nsmall = digits),")"))
+}
+
+calAUCQuantile <- function(quantile_concentration, steadyTime, interval = 24, partition = 1, digits = 2){
+
+  AUC <- (quantile_concentration$qt_50[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_50[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)
+  AUC025 <- (quantile_concentration$qt_025[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_025[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)
+  AUC975 <- (quantile_concentration$qt_975[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_975[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)
+  
+  return(paste0(format(AUC, nsmall = digits), " (",format(AUC025, nsmall = digits),", ",format(AUC975, nsmall = digits),")"))
+}
+
 
 # define the typical one-compartmental model
 
@@ -296,3 +451,4 @@ clinicalTCL <- "
     auc(0) = 0
 
     "
+

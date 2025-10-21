@@ -13,7 +13,6 @@ mod_meta <- list(
   description = "Developed using data from adults with HIV following oral administration of two prodrugs of tenofovir (TDF and TAF). First-order absorption for TDF, parallel fast and slow absorption for TAF, and a two compartment disposition model for tenofovir with first-order elimination, incorporating body weight as covariate, and interindividual variability on CL, F_TDF, Ka_TDF and Ka_TAF."
 )
 
-
 mod_settings <- list(
   prodrug = c("Tenofovir alafenamide (TAF)", "Tenofovir disoproxil fumarate (TDF)"), # leave blank if absent
   cmt_dosing = c("depot.TAF", "depot.TDF"), # "depot" = Oral; "centr" = IV; The order should match with the prodrug names
@@ -30,22 +29,14 @@ mod_settings <- list(
   type_output = "Total", # "Total" or "Free" concentration of model output 
   fu = 1 # fraction of free concentration; fu = 1 - fraction of protein binding
 )
-
 mod_unit <- list(
-  tv.f.TAF = "",
-  tv.f.TDF = "",
   tv.ka.TAF = "1/h",
   tv.ka.TDF = "1/h",
-  tv.thalf.TAF.slow = "day",
-  tv.frac.TAF.fast = "",
   tv.CL = "L/h",
   tv.Vc = "L",
   tv.Q1 = "L/h",
-  tv.Vp1 = "L",
-  tv.fu = ""
+  tv.Vp1 = "L"
 )
-
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters
@@ -56,7 +47,7 @@ mod_params <- list(
     # tv.ka = 1.8, # absorption rate constant (/h)
     tv.ka.TAF = 1.45, # absorption rate constant (/h)
     tv.ka.TDF = 3.04, # absorption rate constant (/h)
-    tv.thalf.TAF.slow = 6.83, # in days; half life of slow transition of TAF to tenofovir
+    tv.thalf.TAF.slow = 6.83*24, # converted to hours; half life of slow transition of TAF to tenofovir
     tv.frac.TAF.fast = 0.324, # fast fraction of TAF entering systemic circulation immediately
     tv.CL = 44.7, # clearance (L/h)
     tv.Vc = 378, # volume of distribution of central compartment (L)

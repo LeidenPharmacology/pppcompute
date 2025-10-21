@@ -4,39 +4,34 @@ mod_meta <- list(
   is.prodrug = TRUE, # beta-D-N4-hydroxycytidine (NHC) is active compound; prodrug is not modelled
   n.cmt = 2, # and 7.84 transit compartments
   is.covariate = TRUE, 
-  population = "Healthy + COVID-19 (hospitalized and non-hospitalized)", 
+  population = "Adults with COVID-19 and healthy subjects", 
   route = "Oral", # study included both 'capsule/suspension' and 'oral solution'
   author = "Bihorel",
   year = "2023", 
   DOI = "https://doi.org/10.1002/psp4.13031",
-  journal = "CPT: Pharmacometrics & Systems Pharmacology" ,
-  description = "Developed using data from adults with COVID-19 following oral administration. One‑compartment model with first-order elimination, incorporating dose, ventilation status and BSA as covariates, and interindividual variability on CL."
+  journal = "CPT: Pharmacometrics & Systems Pharmacology",
+  description = "Developed using data from adults with COVID-19 and healthy adults following oral administration. Two‑compartment model with transit-compartment absorption and first-order elimination, incorporating body weight, sex, BMI, food status and formulation as covariates, and interindividual variability on CL and Vc."
 )
 
 mod_settings <- list(
   prodrug = "Molnupiravir",
-  cmt_dosing = "X1", 
+  cmt_dosing = "depot", 
   covariate = list(
     name = c("WGT", "BMI", "SEX", "FOOD", "FORMULATION", "POP"),
     normalization = c(80, 28, "Male", "Fasted", "Capsule/suspension", "Healthy"), # alternatives: SEX=1 --> Female; FOOD=1 --> High-fat meal; FORMULATION=1 --> Solution; POP=1 --> COVID19
-    unit = c("kg", "kg/m2", "Binary", "Binary", "Binary")
+    unit = c("kg", "kg/m2", "Binary", "Binary", "Binary", "Binary")
   ),
   type_output = "Total", 
   fu = 1 
 )
-
 mod_unit <- list(
-  tv.f = "", # fixed to 1 so all parameters are apparent
   tv.ka = "1/h",
   tv.MTT = "h",
-  tv.NN = "", 
   tv.CL = "L/h",
   tv.Vc = "L",
   tv.Q = "L/h",
-  tv.Vp = "L",
-  tv.fu = ""
+  tv.Vp = "L"
 )
-
 ## Model parameters
 mod_params <- list(
   ## fixed-effect parameters 
@@ -87,21 +82,11 @@ mod <- rxode({
   Vp <- tv.Vp * exp(eta.Vp)
   fu <- tv.fu
   
-  ## Define model
-  ktr <- NN/MTT # transit rate constant
-  
-  d/dt(X1) <- -ktr*X1
-  d/dt(X2) <- ktr*X1 - ktr*X2
-  d/dt(X3) <- ktr*X2 - ktr*X3
-  d/dt(X4) <- ktr*X3 - ktr*X4
-  d/dt(X5) <- ktr*X4 - ktr*X5
-  d/dt(X6) <- ktr*X5 - ktr*X6
-  d/dt(X7) <- ktr*X6 - ktr*X7
-  d/dt(X8) <- ktr*X7 - ka*X8 # rounded NN=7.84 to NN=8
-  d/dt(centr) <- ka*X8 - (CL+Q)/Vc*centr + Q/Vp*peri
+  d/dt(depot) <- transit(NN,MTT) - ka*depot
+  d/dt(centr) <- ka*depot - (CL+Q)/Vc*centr + Q/Vp*peri
   d/dt(peri) <- Q/Vc*centr - Q/Vp*peri
 
-  ## Define output
+    ## Define output
   C_centr <- centr/Vc*fu
   C_centr_wt_res <- C_centr + C_centr*((1-POP)*prop.sd.1 + POP*prop.sd.2)
 })
