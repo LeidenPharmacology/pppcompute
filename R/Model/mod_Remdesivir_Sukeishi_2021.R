@@ -62,17 +62,17 @@ mod <- rxode({
   tv.V <- tv.V.Rem*(1+tv.AGE*age)
 
   CL <-  tv.CL* exp(eta.CL.Rem) 
-  V  <-  tv.V * exp(eta.V.Rem) 
+  Vd  <-  tv.V * exp(eta.V.Rem) 
 
   fu <- tv.fu
 
   ## Define model
-  d/dt(centr) <- - centr * CL/V
+  d/dt(centr) <- - centr * CL/Vd
     
   ## Define output
-  DV ~ centr/V *(1+prop.sd)
+  DV ~ centr/Vd *(1+prop.sd)
   
-  C_centr <- centr/V * fu
+  C_centr <- centr/Vd * fu
 })
 
 

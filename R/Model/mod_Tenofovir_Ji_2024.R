@@ -79,7 +79,7 @@ mod <- rxode({
   mtt <-  tv.mtt * (1+tv.FOOD.mtt^FOOD)*exp(eta.mtt)
   n   <-  tv.n   * exp(eta.n)
   CL  <-  tv.CL  * (1 + tv.GEND^GEND)*(1+tv.FOOD.CL^FOOD)*exp(eta.CL)
-  V   <-  tv.V   * exp(eta.V) 
+  Vd   <-  tv.V   * exp(eta.V) 
   CLm <-  tv.CLm * (WT/60)^0.75 * exp(eta.CLm)
   Q   <-  tv.Q   * (WT/60)^0.75
   Vcm <-  tv.Vcm * WT/60 * exp(eta.Vcm)
@@ -90,12 +90,12 @@ mod <- rxode({
   f<-1
   ktr <- (n+1)/mtt
   d/dt(depot) <- transit(n,mtt,f) - ktr*depot
-  d/dt(centr.taf) <-                ktr*depot - centr.taf*CL/V
-  d/dt(centr.tfv) <-                            centr.taf*CL/V - centr.tfv*Q/Vcm + peri.tfv*Q/Vpm - centr.tfv*CLm/Vcm
+  d/dt(centr.taf) <-                ktr*depot - centr.taf*CL/Vd
+  d/dt(centr.tfv) <-                            centr.taf*CL/Vd - centr.tfv*Q/Vcm + peri.tfv*Q/Vpm - centr.tfv*CLm/Vcm
   d/dt(peri.tfv)  <-                                             centr.tfv*Q/Vcm - peri.tfv*Q/Vpm
   
   ## Define output
-  C_TAF <- centr.taf/V * (1+prop.taf) + add.taf
+  C_TAF <- centr.taf/Vd * (1+prop.taf) + add.taf
   C_TFV <- centr.tfv/Vcm * (1+prop.tfv) + add.tfv
   
   

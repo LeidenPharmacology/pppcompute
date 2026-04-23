@@ -39,17 +39,18 @@ viralDynamicsVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/m
     xlab("Time (day)")+
     xlim(0, timeLimit)+
     theme_bw()+
-    scale_y_log10()+
-    theme(legend.position = "bottom",legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12))
+    scale_y_log10(labels = power_of_ten_labels)+
+    theme(legend.position = "bottom",legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
+    theme(axis.title.x = element_text(face = 'bold', size = 17),
+          axis.title.y = element_text(face = 'bold', size = 17),
+          axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+          axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+          strip.text.y = element_text(face = 'bold', size = 15),
+          strip.text.x = element_text(face = 'bold', size = 15))
   
-  vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+  vp <- vp+geom_text(aes(x=timeLimit, y=unique(Threshold), label = "Reference"), colour = "black", vjust = 1,size = 5, nudge_y = 0.6,nudge_x = -0.8) +
     annotate("segment", x=0, xend=timeLimit, y=Threshold, yend=Threshold, linetype="dashed", linewidth=1)
-  vp <- vp+geom_text(aes(y=timeLimit, x=unique(delayTime), label = "First Dose"), colour = "orange", hjust = 2, size = 5, nudge_x = 0) +
+  vp <- vp+geom_text(aes(y=timeLimit, x=unique(delayTime), label = "First Dose"), colour = "orange", hjust = 0, size = 5, nudge_x = 0.1) +
     geom_vline(xintercept = unique(delayTime), linetype = "dashed", linewidth = 1, colour = "orange")
   vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
   return(vp)
@@ -69,13 +70,13 @@ viralCTVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/mL", ti
     xlab("Time (Day)")+
     xlim(0, timeLimit)+
     theme_bw()+
-    scale_y_log10()+
-    theme(legend.position = "bottom",legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12))
+    scale_y_log10(labels = power_of_ten_labels)+
+    theme(legend.position = "bottom",legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
+    theme(axis.title.x = element_text(face = 'bold', size = 17),
+          axis.title.y = element_text(face = 'bold', size = 17),
+          axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+          axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+          strip.text.x = element_text(face = 'bold', size = 15))
   
   # vp <- vp+geom_text(aes(y=timeLimit, x=unique(delayTime), label = "Drug"), colour = "red", hjust = 1, size = 5, nudge_x = 0) +
   #   annotate("segment", y=0, yend=timeLimit, x=delayTime, xend = delayTime, linetype="dashed", linewidth=1)
@@ -84,57 +85,112 @@ viralCTVisualise <- function(virusExtra, Threshold = 1e4, Unit = "Copies/mL", ti
   vp <- vp+ ylab(paste0("Viral Load (", Unit,")"))
   return(vp)
 }
-
+power_of_ten_labels <- function(x) {
+  parse(text = paste0("10^", round(log10(x),digits = 1)))
+}
 # define the plot function outside of the server
 pkVisualise <- function(testDF, logCheck = TRUE, targetEC = 'EC50', freeDrug){
   pk <- c()
+  # y_length <- c()
   if(!isTruthy(testDF$tissue_qt)){
+    # y_ength <- power_of_ten_labels(testDF$concentration_qt$qt_50)
     pk <- ggplot(data=testDF$concentration_qt,aes(x=Time/24))+
       geom_line(aes(y=qt_50), color = "#f46e32",linetype=1, linewidth=1)+
       geom_ribbon(aes(ymin=qt_025, ymax=qt_975), fill = "#f46e32", alpha = 0.2)+
       xlab("Time (day)")+
       theme_bw()+
       theme(legend.position = "none")+
-      theme(axis.title.x = element_text(face = 'bold', size = 15),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-            strip.text.x = element_text(face = 'bold', size = 12))
+      theme(axis.title.x = element_text(face = 'bold', size = 17),
+            axis.title.y = element_text(face = 'bold', size = 17),
+            legend.text=element_text(size=15),
+            axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+            axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+            strip.text.x = element_text(face = 'bold', size = 15))
   }else{
+    y_ength <- power_of_ten_labels(testDF$tissue_qt$qt_50)
     pk <- ggplot(data=testDF$tissue_qt,aes(x=Time/24))+
       geom_line(aes(y=qt_50, color = Tissue),linetype=1, linewidth=1)+
       geom_ribbon(aes(ymin=qt_025, ymax=qt_975, fill = Tissue), alpha = 0.2)+
+      labs(color = "Site", fill = "Site")+
       xlab("Time (day)")+
       theme_bw()+
-      theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
+      theme(legend.position="bottom", legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
       theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -10))+
-      theme(axis.title.x = element_text(face = 'bold', size = 15),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-            strip.text.x = element_text(face = 'bold', size = 12))
+      theme(axis.title.x = element_text(face = 'bold', size = 17),
+            axis.title.y = element_text(face = 'bold', size = 17),
+            legend.text=element_text(size=15),
+            axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+            axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+            strip.text.x = element_text(face = 'bold', size = 15))
   }
   
   # 03/07: When we use the protein binding from Mamada et al. We will show the "Free Plasma"
   # If there is no number, we assume 1 and show the "Total Plasma". We will also generate a warning message to indicate users.
   if(logCheck){
-    pk <- pk+scale_y_log10()
+    pk <- pk+scale_y_log10(labels = power_of_ten_labels)
+    # if(!isTruthy(testDF$tissue_qt)){
+    #   pk <- ggplot(data=testDF$concentration_qt,aes(x=Time/24))+
+    #     geom_line(aes(y=log10(qt_50)), color = "#f46e32",linetype=1, linewidth=1)+
+    #     geom_ribbon(aes(ymin=log10(qt_025), ymax=log10(qt_975)), fill = "#f46e32", alpha = 0.2)+
+    #     xlab("Time (day)")+
+    #     theme_bw()+
+    #     theme(legend.position = "none")+
+    #     theme(axis.title.x = element_text(face = 'bold', size = 17),
+    #           axis.title.y = element_text(face = 'bold', size = 17),
+    #           legend.text=element_text(size=15),
+    #           axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+    #           axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+    #           strip.text.x = element_text(face = 'bold', size = 15))
+    # }else{
+    #   pk <- ggplot(data=testDF$tissue_qt,aes(x=Time/24))+
+    #     geom_line(aes(y=log10(qt_50), color = Tissue),linetype=1, linewidth=1)+
+    #     geom_ribbon(aes(ymin=log10(qt_025), ymax=log10(qt_975), fill = Tissue), alpha = 0.2)+
+    #     labs(color = "Site", fill = "Site")+
+    #     xlab("Time (day)")+
+    #     theme_bw()+
+    #     theme(legend.position="bottom", legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
+    #     theme(legend.text=element_text(size=11), legend.box.margin = margin(t = -10))+
+    #     theme(axis.title.x = element_text(face = 'bold', size = 17),
+    #           axis.title.y = element_text(face = 'bold', size = 17),
+    #           legend.text=element_text(size=15),
+    #           axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+    #           axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+    #           strip.text.x = element_text(face = 'bold', size = 15))
+    # }
   }else{
     pk <- pk
   }
-  print(freeDrug)
+  # print(freeDrug)
   if(freeDrug){
-    pk <- pk+ylab("Free Plasma Concentration (mg/L)")
+    if(!isTruthy(testDF$tissue_qt)){
+      pk <- pk+ylab("Free Plasma Concentration (mg/L)")
+    }else{
+      pk <- pk+ylab("Free Concentration (mg/L)")
+    }
   }else{
-    pk <- pk+ylab("Total Plasma Concentration (mg/L)")
+    if(!isTruthy(testDF$tissue_qt)){
+      pk <- pk+ylab("Total Plasma Concentration (mg/L)")
+    }else{
+      pk <- pk+ylab("Total Concentration (mg/L)")
+    }
   }
   
   if(targetEC == 'EC90'){
-    pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec90), label = "EC90"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-      annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec90, yend=testDF$ec90, linetype="dashed", linewidth=1)
+    # if(logCheck){
+    #   pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=log10(unique(testDF$ec90)), label = "EC90"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+    #     annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=log10(testDF$ec90), yend=log10(testDF$ec90), linetype="dashed", linewidth=1)
+    # }else{
+      pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec90), label = "EC90"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+        annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec90, yend=testDF$ec90, linetype="dashed", linewidth=1)
+    # }
   }else{
-    pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec50), label = "EC50"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
-      annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec50, yend=testDF$ec50, linetype="dotted", linewidth=1)
+    # if(logCheck){
+    #   pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=log10(unique(testDF$ec50)), label = "EC50"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+    #     annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=log10(testDF$ec50), yend=log10(testDF$ec50), linetype="dashed", linewidth=1)
+    # }else{
+      pk <- pk+geom_text(aes(x=max(testDF$concentration_qt$Time/24), y=unique(testDF$ec50), label = "EC50"), colour = "black", vjust = 1, size = 5, nudge_y = 0) +
+        annotate("segment", x=0, xend=max(testDF$concentration_qt$Time/24), y=testDF$ec50, yend=testDF$ec50, linetype="dashed", linewidth=1)
+    # }
   }
   return(pk)
 }
@@ -175,14 +231,14 @@ ptaVisualise <- function(testDF, controlFlow){
       theme(
         legend.position = "None"
       )+
-      theme(legend.text=element_text(size=12), legend.box.margin = margin(t = -50))+
+      theme(legend.text=element_text(size=15), legend.box.margin = margin(t = -50))+
       guides(color = guide_legend(title = "Efficacy threshold"))+
       xlim(0, max(tempDF$Concentration))+
       theme(axis.title.x=element_blank(),
             axis.text.x=element_blank(),
             axis.ticks.x=element_blank(),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black')
+            axis.title.y = element_text(face = 'bold', size = 17),
+            axis.text.y = element_text(face = 'bold', size = 15, color = 'black')
       )
   }else{
     p1 <- p1+geom_line(aes(y=PTA, group = Tissue, color = Tissue), linetype=1, linewidth=1)+
@@ -194,40 +250,44 @@ ptaVisualise <- function(testDF, controlFlow){
       # theme(
       #   legend.position = "None"
       # )+
-      theme(legend.text=element_text(size=12), legend.box.margin = margin(t = -50))+
-      theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
+      theme(legend.text=element_text(size=15), legend.box.margin = margin(t = -50))+
+      theme(legend.position="bottom", legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
       guides(color = guide_legend(title = "Efficacy threshold"))+
       xlim(0, max(tempDF$Concentration))+
       theme(axis.title.x=element_blank(),
             axis.text.x=element_blank(),
             axis.ticks.x=element_blank(),
-            axis.title.y = element_text(face = 'bold', size = 15),
-            axis.text.y = element_text(face = 'bold', size = 12, color = 'black')
+            axis.title.y = element_text(face = 'bold', size = 17),
+            axis.text.y = element_text(face = 'bold', size = 15, color = 'black')
       )
   }
   
-  widthTemp <- max(tempDF$Concentration)/20
-  tempHist <- controlFlow$ecHist[[testDF$drugNo]]
-  if(controlFlow$ecSelect == "EC50"){
-    tempHist <- controlFlow$ec50Hist[[testDF$drugNo]]
+  widthTemp <- max(tempDF$Concentration)/17
+  p2 <- ggplot()
+  if(length(controlFlow$ecHist)>=1){
+    tempHist <- controlFlow$ecHist[[testDF$drugNo]]
+    if(controlFlow$ecSelect == "EC50"){
+      tempHist <- controlFlow$ec50Hist[[testDF$drugNo]]
+    }
+    # tempDF$Concentration limits the performance
+    tempHist <- tempHist[tempHist$value <= max(tempDF$Concentration), ]
+    p2 <- ggplot()+
+      geom_histogram(data = tempHist,binwidth= widthTemp,position = "identity",
+                     aes(value,y = after_stat(count)),alpha = 0.2)+
+      theme_bw()+
+      xlim(0, max(tempDF$Concentration))+
+      theme(legend.position = "none")+
+      theme(axis.title.x = element_text(face = 'bold', size = 17),
+            axis.title.y = element_text(face = 'bold', size = 17),
+            axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+            axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+            strip.text.x = element_text(face = 'bold', size = 15)
+      )+
+      xlab(paste0(controlFlow$ecSelect, " (mg/L)"))+
+      ylab("Count")
+    max_bin <- max(ggplot_build(p2)$data[[1]]$count)
+    p2 <- p2 + ylim(0, max_bin+5)
   }
-  # tempDF$Concentration limits the performance
-  tempHist <- tempHist[tempHist$value <= max(tempDF$Concentration), ]
-  p2 <- ggplot()+
-    geom_histogram(data = tempHist,binwidth= widthTemp,position = "identity",
-                   aes(value,y = after_stat(count)),alpha = 0.2)+
-    theme_bw()+
-    xlim(0, max(tempDF$Concentration))+
-    theme(legend.position = "none")+
-    theme(axis.title.x = element_text(face = 'bold', size = 15),
-          axis.title.y = element_text(face = 'bold', size = 15),
-          axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-          axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-          strip.text.x = element_text(face = 'bold', size = 12)
-    )+
-    xlab(paste0(controlFlow$ecSelect, " (mg/L)"))
-  max_bin <- max(ggplot_build(p2)$data[[1]]$count)
-  p2 <- p2 + ylim(0, max_bin+5)
   
   return(plot_grid(p1,p2, align = "hv", ncol = 1, rel_heights = c(3/4, 1/4)))
 }
@@ -377,6 +437,16 @@ summarisePTA.Full.Check <- function(pk_data, ec, ptaTh = c(0.5,0.7,0.9), tau = 2
   return(result)
 }
 
+calVLThreshold <- function(quantile_virus, threshold, column = "qt_50"){
+  vlLast <- quantile_virus[quantile_virus[[column]] >threshold,]
+  # print(vlLast)
+  if(nrow(vlLast)!=0){
+    return(vlLast$Time[nrow(vlLast)])
+  }else{
+    return(0)
+  }
+  
+}
 calMinQuantile <- function(quantile_concentration, steadyTime, digits = 2){
   cmin <- min(quantile_concentration$qt_50[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
   cmin025 <- min(quantile_concentration$qt_025[quantile_concentration$Time >= steadyTime]) %>% round(., digits = digits)
@@ -394,6 +464,9 @@ calMaxQuantile <- function(quantile_concentration, steadyTime, digits = 2){
 
 calAUCQuantile <- function(quantile_concentration, steadyTime, interval = 24, partition = 1, digits = 2){
 
+  if(steadyTime+interval > max(quantile_concentration$Time)){
+    steadyTime <- max(quantile_concentration$Time) - interval
+  }
   AUC <- (quantile_concentration$qt_50[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_50[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)
   AUC025 <- (quantile_concentration$qt_025[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_025[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)
   AUC975 <- (quantile_concentration$qt_975[quantile_concentration$Time == (steadyTime+interval)]*partition - quantile_concentration$qt_975[quantile_concentration$Time == steadyTime]*partition) %>% round(., digits = digits)

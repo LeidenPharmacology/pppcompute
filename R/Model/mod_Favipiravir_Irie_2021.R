@@ -59,14 +59,14 @@ mod <- rxode({
   ## Define random effects
   f <- tv.f * exp(eta.f)
   CL <- tv.CL * exp(eta.CL) 
-  V <- tv.V * exp(eta.V)
+  Vd <- tv.V * exp(eta.V)
   fu <- tv.fu
 
   ## Define model
-  d/dt(centr) <- -CL/V*centr 
+  d/dt(centr) <- -CL/Vd*centr 
 
   ## Define output
-  C_centr <- centr/V * fu
+  C_centr <- centr/Vd * fu
   C_centr_wt_res <- C_centr * (1 + prop.sd) + add.sd 
 })
 

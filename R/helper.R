@@ -32,13 +32,8 @@ pk_help_list <- list(
   bioavailability = "", # For oral only
   clearance = "The whole‑body elimination rate of the selected drug is reported for a standard patient profile",
   volume_of_distribution = "The extent of the selected drug partitions into extravascular compartmental sites vs. remaining in the plasma compartment.",
-<<<<<<< HEAD
-  protein_binding = "The reversible attachment proportion of the selected drug to proteins in the plasma. Free drug is calculated as 100 - Protein Binding (%).",
-  partition_site = "The available compartmental sites. The drug concentration of each site is scaled by its partition coefficient."
-=======
   protein_binding = "Free drug is calculated as 100 - Protein Binding (%). Coming from Mamada.",
   partition_site = "The drug concentration of each site is scaled by its partition coefficient, according to the method from xxx."
->>>>>>> 49c3c88c088bc17869ee66699cb4de08a1580890
 )
 # Pharmacodynamics UIs; The UI logic below
 #   |-evaluation_method

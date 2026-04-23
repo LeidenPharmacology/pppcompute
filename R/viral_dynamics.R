@@ -11,15 +11,19 @@ simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaLi
   odePKPD <- paste(oneCompartment, tclModel)
 
   Params <- c(
-    tv.CL = cl/24,         # L/hr - L/day
+    tv.CL = cl,         # L/hr - L/day
     tv.Vc = vd,            # L
     fu = fu,
     FBio = FBio,
     Ka = ka,
-    beta = 10^(-7)/24, #mL/hour/pfu - mL/day/pfu
+    # beta = 10^(-7)/24, #mL/hour/pfu - mL/day/pfu
+    # delta = 1/24, #/hour - /day
+    # rho = 100/24, #pfu/hour/cell - pfu/day/cell
+    # c = 1/24, # virus clearance; /hour - /day
+    beta = 10^(-8), # 1/hour/pfu
     delta = 1/24, #/hour - /day
-    rho = 100/24, #pfu/hour/cell - pfu/day/cell
-    c = 1/24, # virus clearance; /hour - /day
+    rho = 2.0, #pfu/hour/cell
+    c = 15/24, # virus clearance; /hour - /day
     emax = 1,
     ec50 = ec50,
     gamma = 1
@@ -69,22 +73,6 @@ simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings
   inf_time_md <- dose$inf1/60.0   # maintenance dose infusion time in hours, 1/60 hour = 1 minute
   rate_ld <- dose$ld / inf_time_ld
   rate_md <- dose$md / inf_time_md
-  
-  ev <- eventTable()
-  if(ar=="IV"){
-    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_ld)# loading dose
-  }else{
-    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_ld)# loading dose
-  }
-  if(dose$nbr1 > 1){
-    if(ar=="IV"){
-      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_md)
-    }else{
-      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_md)
-    }
-  }
-  ev$add.sampling(seq(0,(dose$D1)*24, 0.1))
-  ev <- ev%>%et(id=1:N)
 
   mod <- rxode2(model = paste(mod, tclModel))
 
@@ -110,6 +98,22 @@ simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings
   for(i in 1:length(mod_settings$covariate$name)){
     cov[mod_settings$covariate$name[i]] <- as.numeric(mod_settings$covariate$normalization[i])
   }
+  
+  ev <- eventTable()
+  if(ar=="IV"){
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_ld)# loading dose
+  }else{
+    ev$add.dosing(dose = dose$ld,start.time = dose$Delay1*24,nbr.doses = 1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_ld)# loading dose
+  }
+  if(dose$nbr1 > 1){
+    if(ar=="IV"){
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 2, rate = rate_md)
+    }else{
+      ev$add.dosing(dose = dose$md,start.time = dose$Delay1*24+dose$ii1,nbr.doses = dose$nbr1-1,dosing.interval = dose$ii1,dosing.to = 1, rate = rate_md)
+    }
+  }
+  ev$add.sampling(seq(0,(dose$D1)*24, 0.1))
+  ev <- ev%>%et(id=1:N)
   
   sim_p  <- rxSolve(mod, events = ev, params = c(mod_params$theta, cov, Params),inits = inits, omega = omega, sigma = mod_params$sigma)
   
@@ -160,9 +164,16 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   # }
 
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
-  tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
-  print(drugNo)
-  print(tempEC50)
+  # tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  # print(drugNo)
+  # print(tempEC50)
+  tempEC50 <- 10
+  if(is.na(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  }else{
+    tempEC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50 #Here is the original ec50 list
+  }
+  
   EC50 <- median(tempEC50)
   if(isolate(input$virusECChoice) == "Maximum"){
     EC50 <- max(tempEC50)
@@ -251,63 +262,35 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   # print(head(pk_data))
   colnames(pk_con)[colnames(pk_con) == "time"] <- "Time"
   colnames(pk_data)[colnames(pk_data) == "time"] <- "Time"
-  # time_points <- unique(pk_data$time)
-  # time_points <- time_points[time_points < dose$D1*24]
-  # #concentration and effect quantile df
-  # # quantile_effect <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  # quantile_virus <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  # quantile_concentration <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  # quantile_AUC <- data.frame(Time = time_points, qt_025=NA, qt_50=NA, qt_975=NA)
-  # 
-  # for(i in 1:length(time_points)){
-  #   time_i <- time_points[i]
-  #   sim_time <- pk_data[pk_data$time==time_i,] %>% na.omit
-  #   qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
-  #   quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
-  #   
-  #   qt <- quantile(sim_time$V, prob = c(.025, .5, .975))
-  #   if(qt[1]< 20){
-  #     qt[1] <- 20
-  #   }
-  #   if(qt[2]< 20){
-  #     qt[2] <- 20
-  #   }
-  #   if(qt[3]< 20){
-  #     qt[3] <- 20
-  #   }
-  #   quantile_virus[i,2:4] <- c(qt[1], qt[2], qt[3])
-  #   
-  #   qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
-  #   quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
-  # }
+
   quantile_concentration <- pk_data%>%
     group_by(Time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(C_centr), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(C_centr, 0.025), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(C_centr, 0.975), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(C_centr, 0.025,na.rm = TRUE), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(C_centr, 0.975,na.rm = TRUE), 20)   # ensure minimum value is 20
     )
   quantile_AUC <- pk_data%>%
     group_by(Time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(auc), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(auc, 0.025), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(auc, 0.975), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(auc, 0.025,na.rm = TRUE), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(auc, 0.975,na.rm = TRUE), 20)   # ensure minimum value is 20
     )
   quantile_virus <- pk_data%>%
     group_by(Time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025,na.rm = TRUE), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975,na.rm = TRUE), 20)   # ensure minimum value is 20
     )
   #control group qt
   tempControl <- pk_con %>%
     group_by(Time) %>% # Calculate everything per time
     summarize(
       qt_50  = pmax(median(V), 20),          # ensure minimum value is 20
-      qt_025 = pmax(quantile(V, 0.025), 20),  # ensure minimum value is 20
-      qt_975 = pmax(quantile(V, 0.975), 20)   # ensure minimum value is 20
+      qt_025 = pmax(quantile(V, 0.025,na.rm = TRUE), 20),  # ensure minimum value is 20
+      qt_975 = pmax(quantile(V, 0.975,na.rm = TRUE), 20)   # ensure minimum value is 20
     )
   # quantile_effect <- cbind(quantile_effect, site = "Total Plasma", EC50 = EC50)
   quantile_concentration <- cbind(quantile_concentration, site = "Total Plasma", EC50 = EC50)
@@ -380,16 +363,6 @@ pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   return(results)
 }
 
-calVLThreshold <- function(quantile_virus, threshold, column = "qt_50"){
-  vlLast <- quantile_virus[quantile_virus[[column]] >threshold,]
-  print(vlLast)
-  if(nrow(vlLast)!=0){
-    return(vlLast$Time[nrow(vlLast)])
-  }else{
-    return(0)
-  }
-
-}
 
 
 ############################################# New Section for Clinical Trial #############################################

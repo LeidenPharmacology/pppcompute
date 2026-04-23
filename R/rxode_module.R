@@ -156,7 +156,13 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
     CL <- controlFlow$loadModel[[drugNo]]$mod_params$theta[clNo]   # L/hr
   }
   # MW <- controlFlow$queryTable[controlFlow$queryTable$Name==controlFlow$drugRecord[[drugNo]]$drug,]$full_MW[1]
-  tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  tempEC50 <- 10
+  if(is.na(controlFlow$drugRecord[[drugNo]]$modifyEC50)){
+    tempEC50 <- as.numeric(controlFlow$ecHist[[drugNo]]$value)/(90/(100-90))^(sqrt(1)) #Here is the original ec50 list
+  }else{
+    tempEC50 <- controlFlow$drugRecord[[drugNo]]$modifyEC50 #Here is the original ec50 list
+  }
+  
   # EC50 <- exp(mean(log(tempEC50)))
 
   EC50 <- median(tempEC50)
@@ -209,10 +215,10 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   for(i in 1:length(time_points)){
     time_i <- time_points[i]
     sim_time <- pk_data[pk_data$time==time_i,] %>% na.omit
-    qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975))
+    qt <- quantile(sim_time$C_centr, prob = c(.025, .5, .975),na.rm = TRUE)
     quantile_concentration[i,2:4] <- c(qt[1], qt[2], qt[3])
     
-    qt <- quantile(sim_time$auc, prob = c(.025, .5, .975))
+    qt <- quantile(sim_time$auc, prob = c(.025, .5, .975),na.rm = TRUE)
     quantile_AUC[i,2:4] <- c(qt[1], qt[2], qt[3])
 
   }
@@ -255,8 +261,13 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   tempAUCtau <- c()
   tempSite <- c()
   tempPK <- c()
-  tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable[[drugNo]]$chembl_id,]
-  tissueParameter <- tissueParameter[tissueParameter$Tissue %in% tissueList,]
+  tissueParameter <- c()
+
+  if("New Drug" != controlFlow$drugRecord[[drugNo]]$drug){
+    tissueParameter <- controlFlow$pkTissueTable[controlFlow$pkTissueTable$chembl_id %in% controlFlow$drugTable[[drugNo]]$chembl_id,]
+    tissueParameter <- tissueParameter[tissueParameter$Tissue %in% tissueList,]
+  }
+
   if(length(tissueList)>0){
     quantile_tissue <- data.frame(Time = rep(time_points, length(tissueList)), qt_025=NA, qt_50=NA, qt_975=NA, Tissue = NA)
     tissueLen <- length(tissueList)
@@ -294,6 +305,8 @@ pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
       
       tempSite <- append(tempSite, unique(tempTissue$Tissue))
     }
+    
+    
     if(!any(is.na(tempDF[[1]]))){
       tempPK[["Site"]] <- c("Plasma", tissueList)
       tempPK[["Cmin (mg/L)"]] <- append(cmin, tempCMin)

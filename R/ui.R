@@ -15,7 +15,6 @@ library(ggplot2)
 library(dplyr)
 library(rxode2)
 library(units)
-library(DBI)
 library(measurements)
 library(purrr)
 library(readr)
@@ -23,7 +22,7 @@ library(reticulate)
 library(rhandsontable)
 library(cowplot)
 library(pracma)
-library(openxlsx)
+#library(openxlsx)
 
 
 # Extra files for the 
@@ -63,7 +62,7 @@ js <- c(
   "document.querySelector('.brand-text').innerHTML = ",
   "  (mutations[0].target.classList.contains('sidebar-collapse')) ?",
   "  '<strong>PPP</strong>' :",
-  "  '<strong>PPP-COMPUTE</strong> demo';",
+  "  '<strong>PPP-COMPUTE</strong>';",
   "})",
   ".observe(element, {",
   "  attributes: true ",
@@ -98,7 +97,7 @@ ui <- dashboardPage(
   
   # The setting of the header on the top of sidebar
   # Right now it shows the "PPP Platform Demo"
-  title = "PPP Platform Demo",
+  title = "PPP Platform",
   help = NULL,
   dark = NULL, #cancel the help and dark switch
   header = dashboardHeader(
@@ -260,20 +259,22 @@ ui <- dashboardPage(
                              
                            ),
                            accordionItem(
-                             title = "Pharmacodynamics",
+                             title = "Patient Settings",
                              status = "navy",
                              collapsed = TRUE,
                              fluidRow(
                                column(12,
-                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic Model"), selected = "PTA")
+                                      numericInput("bw", HTML("Body Weight (kg):<br/><br/>"), 70, min = 1, max = 200)%>% 
+                                        tooltip(., title = "Patient body weight is incorporated as a covariate to adjust pharmacokinetic (PK) simulations. When using weight-based dosing weight is used to calculate the absolute dose.",
+                                                placement = "left")
+                                      
+                               ),
+                               hr(),
+                               column(12,
+                                      uiOutput("covariateList")
+                                      
                                )
-                             ),
-                             conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
-                             ,conditionalPanel("input.pdSelect == 'Mechanistic Model'", uiOutput("pdTargetPanelMechanistic"))
-                             ,numericInput("modifyEC50", "In-vitro EC50 (mg/L):",value = NA,min = 0,max = 1e10)
-                             ,br()
-                             ,br()
-                             ,br()
+                             )
                            ),
                            accordionItem(
                              title = "Treatment",
@@ -319,24 +320,21 @@ ui <- dashboardPage(
                              )
                            ),
                            accordionItem(
-                             title = "Patient Settings",
+                             title = "Pharmacodynamics",
                              status = "navy",
                              collapsed = TRUE,
                              fluidRow(
                                column(12,
-                                      numericInput("bw", HTML("Body Weight (kg):<br/><br/>"), 70, min = 1, max = 200)%>% 
-                                        tooltip(., title = "Patient body weight is incorporated as a covariate to adjust pharmacokinetic (PK) simulations. When using weight-based dosing weight is used to calculate the absolute dose.",
-                                                placement = "left")
-                                 
-                               ),
-                               hr(),
-                               column(12,
-                                      uiOutput("covariateList")
-                                 
+                                      selectInput("pdSelect", "Evaluation Method", choices = c("Probability of Target Attainment" = 'PTA', "Mechanistic Model"), selected = "PTA")
                                )
-                             )
+                             ),
+                             conditionalPanel("input.pdSelect == 'PTA'", uiOutput("pdTargetPanelEmpirical"))
+                             ,conditionalPanel("input.pdSelect == 'Mechanistic Model'", uiOutput("pdTargetPanelMechanistic"))
+                             ,numericInput("modifyEC50", "In-vitro EC50 (mg/L):",value = NA,min = 0,max = 1e10)
+                             ,br()
+                             ,br()
+                             ,br()
                            )
-                           
                          )
                 ),
                 tabPanel(title = "Clinical Trial Design",

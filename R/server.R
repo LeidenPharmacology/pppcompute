@@ -93,22 +93,6 @@ server <- function(input, output, session) {
     
     # cancel the block spinner and load the update list
     remove_start_up()
-    showModal(modalDialog(
-      title = "Update Oct 03:",
-      h5("PPP-COMPUTE has been loaded. The latest update is:"),
-      HTML("<ul>
-        <li>Fix several reported bugs; </li>
-        <li>Correct interaction of PK and VD models; </li>
-        <li>Add user input EC50, and change the simulation;</li>
-        <li>Add QSPR module and QSPR PK parameter prediction;</li>
-      </ul>"),
-      
-      footer = tagList(
-        modalButton("Cancel")
-      ),
-      easyClose = TRUE,
-      size = "l"
-    ))
     #once it is finished, destroy this observer
     initialDB$destroy()
   })
@@ -125,7 +109,7 @@ server <- function(input, output, session) {
       virusName <- sort(paste(virusUpdateList$Virus.Name,"(",virusUpdateList$Virus,")"))
       virusUpdateList <- virusName
     }
-    updateSelectizeInput(session, inputId = "virusInput", choices = c("Select Virus"="","New Virus" = NA,virusUpdateList))
+    updateSelectizeInput(session, inputId = "virusInput", choices = c("Select Virus"="","New Virus",virusUpdateList))
     if(input$virusFamilyInput == "Coronaviridae"){
       controlFlow$vdList <- c("Generic Target-Cell-Limited Model" = "Default", "Mod_Esmaeili_2024")
     }else{
@@ -136,13 +120,20 @@ server <- function(input, output, session) {
   observeEvent(any(c(input$virusInput!="", input$virusFamilyInput!="")), {
     # Querying the virus information
     virus <- sub("\\ \\(.*", "", input$virusInput)
-    virusTarget <- ""
-    if(virus=="" || !is.na(virus)){
+    virusTarget <- gsub(".*\\((.*)\\).*", "\\1", input$virusInput) %>% gsub(" ", "", .)
+    
+    virusFamily <- input$virusFamilyInput
+    print(c(virusTarget, virus))
+    if(!isTruthy(virus) || virus == "New Virus"){
       virusTarget <- controlFlow$virusList[(controlFlow$virusList$Virus.Family==input$virusFamilyInput),]$Virus.Name
       virus <- controlFlow$virusList[(controlFlow$virusList$Virus.Family==input$virusFamilyInput),]$Virus
-    }else{
-      virusTarget <- controlFlow$virusList[(controlFlow$virusList$Virus.Name==virus),]
-      virusTarget <- virusTarget[1,]$Virus
+    }
+    patternVirus <- c(virus, virusTarget)
+    # Only handle the SARS-CoV and SARS-CoV-2 to drop the target
+    if(isTruthy(virusTarget) && virusFamily == "Coronaviridae"){
+      if(any(virusTarget == "SARS-CoV-2") || any(virusTarget == "SARS-CoV")){
+        patternVirus <- c(virusTarget)
+      }
     }
 
     # Querying the drug list
@@ -150,10 +141,20 @@ server <- function(input, output, session) {
       controlFlow$queryTable <- dbReadTable(pppDB, "Approved_Drug")
       controlFlow$queryTable <- controlFlow$queryTable[,-c(6,7)]
     }
-    controlFlow$displayTable <- controlFlow$queryTable[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$queryTable$virus_names)),]
+
+    controlFlow$displayTable <- controlFlow$queryTable[(grepl(paste(patternVirus,collapse="|"), controlFlow$queryTable$virus_names)),]
+    if(length(virusTarget)==1){
+      if(virusTarget == "SARS-CoV-2"){
+        controlFlow$displayTable <- controlFlow$queryTable[(grepl("\\bSARS-CoV-2\\b", controlFlow$queryTable$virus_names)),]
+      }
+      if(virusTarget == "SARS-CoV"){
+        controlFlow$displayTable <- controlFlow$queryTable[(grepl("\\bSARS-CoV(?!-2)\\b", controlFlow$queryTable$virus_names, perl=TRUE)),]
+      }
+    }
     controlFlow$displayTable <- controlFlow$displayTable[,-c(3:5)]
     # Update the first drug tab; Starting from the second tab, add the dynamic id
     # All initial drug will be consist with the first tab
+    print(nrow(controlFlow$displayTable))
     lapply(paste0('drugNameInput', c(1:rvDrug$keep_track)), function(id){
       updateSelectizeInput(inputId = id, session = session,choices = c("New Drug",sort(unique(controlFlow$displayTable$Name))),server = TRUE, selected = "")
     })
@@ -171,7 +172,15 @@ server <- function(input, output, session) {
     #filter drugs
     controlFlow$icTable <- controlFlow$icTable[controlFlow$icTable$chembl_id %in% controlFlow$displayTable$chembl_id,]
     #filter virus or virus family
-    controlFlow$icTable <- controlFlow$icTable[(grepl(paste(c(virus, virusTarget),collapse="|"), controlFlow$icTable$Virus)),]
+    controlFlow$icTable <- controlFlow$icTable[(grepl(paste(patternVirus,collapse="|"), controlFlow$icTable$Virus)),]
+    if(length(virusTarget)==1){
+      if(virusTarget == "SARS-CoV-2"){
+        controlFlow$icTable <- controlFlow$icTable[(grepl("\\bSARS-CoV-2\\b", controlFlow$icTable$Virus)),]
+      }
+      if(virusTarget == "SARS-CoV"){
+        controlFlow$icTable <- controlFlow$icTable[(grepl("\\bSARS-CoV(?!-2)\\b", controlFlow$icTable$Virus, perl=TRUE)),]
+      }
+    }
     controlFlow$icTable <- controlFlow$icTable[,-c(3:7,11:25)]
     controlFlow$icTable <- unique(controlFlow$icTable)
 
@@ -342,6 +351,7 @@ server <- function(input, output, session) {
         choiceList <- c(50000)
         ecParameter <- ecParameter[((ecParameter$standard_type=='EC50'|ecParameter$standard_type=='IC50') & ecParameter$Name==isolate(input[[paste0("drugNameInput", tabNo)]]) & ecParameter$standard_units == 'nM'),]
         ecParameter <- na.omit(ecParameter)
+        controlFlow$ecHist[[1]] <- ecParameter # initial the first ecHist 
         
         if(nrow(ecParameter)!=0){
           choiceList <- median(ecParameter$standard_value)
@@ -354,6 +364,7 @@ server <- function(input, output, session) {
             }
           }
           # updateNumericInput(session = session,inputId = "modifyEC50", value = median(ecParameter$value))
+          # print(ecParameter)
           controlFlow$ec50Hist[[tabNo]] <- ecParameter
           ecParameter$value <- ecParameter$value*(90/(100-90))^(sqrt(1)) # now is output EC90, with the unit mg
           controlFlow$ecHist[[tabNo]] <- ecParameter
@@ -393,11 +404,19 @@ server <- function(input, output, session) {
           controlFlow$ecHist[[tabNo]] <- data.frame(chembl_id = character(),
                                                     Name = character(),
                                                     standard_type = character(),
-                                                    standard_value = double(), 
-                                                    standard_units = character(),      
-                                                    Virus = character(),                                            
-                                                    Virus.Name = character(),   
+                                                    standard_value = double(),
+                                                    standard_units = character(),
+                                                    Virus = character(),
+                                                    Virus.Name = character(),
                                                     value = double())
+          # controlFlow$ecHist[[tabNo]] <- data.frame(chembl_id = "No",
+          #                                           Name = "New Drug",
+          #                                           standard_type = character(),
+          #                                           standard_value = double(),
+          #                                           standard_units = character(),
+          #                                           Virus = isolate(input$virusInput),
+          #                                           Virus.Name = isolate(input$virusInput),
+          #                                           value = isolate(input$modifyEC50))
         }
         # updateNumericInput(inputId = 'ec50', session = session,value = choiceList)
         
@@ -457,9 +476,10 @@ server <- function(input, output, session) {
                          return(NULL)  # return something safe
                        })
     if(!is.null(result)){
+      print(result)
       updateNumericInput(session = session, paste0("proteinBinding",tabNo), value = round(100-result$FU*100, 1))
-      updateNumericInput(session = session, paste0("vdss",tabNo), value = round(10^(result$VDSS)*70, 3))#L<-log10(L/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
-      updateNumericInput(session = session, paste0("cl",tabNo), value = round(10^(result$CL)*60/1000*70, 3))#L/h<-log(mL/min/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
+      updateNumericInput(session = session, paste0("vdss",tabNo), value = round((result$VDSS)*input$bw, 3))#L<-(L/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
+      updateNumericInput(session = session, paste0("cl",tabNo), value = round((result$CL)*60/1000*input$bw, 3))#L/h<-(mL/min/kg): unit according to Supporting Information: Integrating Pharmacokinetics and Quantitative Systems Pharmacology Approaches in Generative Drug Design
       updateSelectizeInput(session = session, paste0("administrationRouteSelection", tabNo), choices = c("Intravenous"="IV"), selected = "IV")#fix to IV
       
       updateNumericInput(session = session, "modifyEC50", value = tempEC50)
@@ -1356,7 +1376,7 @@ server <- function(input, output, session) {
       }
     }
     flat_ecHist <- unlist(lapply(current_list, nrow), recursive = FALSE)
-    if(any(flat_ecHist == 0)){
+    if(any(flat_ecHist == 0) && is.na(input$modifyEC50)){
       showNotification("Error: EC50 of the selected drug is missing.", duration = 15, type = "error", session = session)
 
       showModal(shiny::modalDialog(title = "Error:",h6(paste("The EC50 of Drug ", paste(which(flat_ecHist == 0),sep = ","),":",
@@ -1515,6 +1535,7 @@ server <- function(input, output, session) {
         tempLocal <- c()
         update_modal_progress(value = tabNo/3 / rv$keep_track)
         testDF <- pkpdSimulationDynamic(input,output,controlFlow, tabNo)
+        print(testDF)
         update_modal_progress(value = tabNo*2/3 / rv$keep_track)
         virusExtra <- c()
         # print(input$pdSelect)
@@ -1622,12 +1643,12 @@ server <- function(input, output, session) {
           theme_bw() +
           scale_fill_brewer(palette = "Set2")+
           labs(fill = paste(controlFlow$ecSelect, "(mg/L)")) +
-          theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-          theme(axis.title.x = element_text(face = 'bold', size = 15),
-                axis.title.y = element_text(face = 'bold', size = 15),
-                axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-                axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-                strip.text.x = element_text(face = 'bold', size = 12))
+          theme(legend.position="bottom", legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
+          theme(axis.title.x = element_text(face = 'bold', size = 18),
+                axis.title.y = element_text(face = 'bold', size = 18),
+                axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+                axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+                strip.text.x = element_text(face = 'bold', size = 15))
       })
     }
     if(input$pdSelect == "Mechanistic Model"){
@@ -1652,12 +1673,12 @@ server <- function(input, output, session) {
           scale_y_log10()+
           theme_bw() +
           scale_fill_brewer(palette = "Set2")+
-          theme(legend.position="bottom", legend.title = element_text(size = 12),legend.text = element_text(size = 12))+
-          theme(axis.title.x = element_text(face = 'bold', size = 15),
-                axis.title.y = element_text(face = 'bold', size = 15),
-                axis.text.x = element_text(face = 'bold', size = 12, color = 'black'),
-                axis.text.y = element_text(face = 'bold', size = 12, color = 'black'),
-                strip.text.x = element_text(face = 'bold', size = 12))
+          theme(legend.position="bottom", legend.title = element_text(size = 15),legend.text = element_text(size = 15))+
+          theme(axis.title.x = element_text(face = 'bold', size = 18),
+                axis.title.y = element_text(face = 'bold', size = 18),
+                axis.text.x = element_text(face = 'bold', size = 15, color = 'black'),
+                axis.text.y = element_text(face = 'bold', size = 15, color = 'black'),
+                strip.text.x = element_text(face = 'bold', size = 15))
       })
     }
 

@@ -66,7 +66,7 @@ mod <- rxode({
   
   CLtoM <- tv.CL * exp(eta.CL.Rem)
   CL <-  0.1 * CLtoM
-  V <-  tv.V * exp(eta.V.Rem) 
+  Vd <-  tv.V * exp(eta.V.Rem) 
   CLm <-  tv.CLm * exp(eta.CL.GS)
   V2 <-  tv.V2 * exp(eta.V2.GS)
   # Q2 <-  tv.Q2 * exp(eta.Q2)
@@ -74,15 +74,15 @@ mod <- rxode({
   fu <- tv.fu
 
   ## Define model
-  d/dt(centr) <- - centr*CL/V - centr*CLtoM/V
-  d/dt(peri1) <-                centr*CLtoM/V - peri1*CLm/V2
+  d/dt(centr) <- - centr*CL/Vd - centr*CLtoM/Vd
+  d/dt(peri1) <-                centr*CLtoM/Vd - peri1*CLm/V2
 
   ## Define output
-  DV_REM ~ centr/V + add.sd.Rem
+  DV_REM ~ centr/Vd + add.sd.Rem
   DV_GS44 ~ peri1/V2 + add.sd.GS
   
   # 0801: for C_centr 
-  C_centr <- centr/V * fu
+  C_centr <- centr/Vd * fu
 })
 
 

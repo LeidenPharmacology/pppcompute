@@ -69,7 +69,7 @@ mod <- rxode({
   ## Define random effects
   ka <-  tv.ka * exp(eta.ka)
   CL <-  tv.CL * exp(eta.CL) 
-  V <-  tv.V * exp(eta.V) 
+  Vd <-  tv.V * exp(eta.V) 
   fu <- tv.fu
   RB  <- tv.RB
   
@@ -77,10 +77,10 @@ mod <- rxode({
   
   d/dt(depot) <- -ka*depot
   f(depot) <- RB
-  d/dt(centr) <- ka*depot - CL/V*centr
+  d/dt(centr) <- ka*depot - CL/Vd*centr
   
   ## Define output
-  C_centr <- centr/V * fu
+  C_centr <- centr/Vd * fu
   C_centr_wt_res <- C_centr * (1 + prop.sd) + add.sd
 })
 
