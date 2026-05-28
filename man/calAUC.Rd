@@ -2,10 +2,41 @@
 % Please edit documentation in R/util.R
 \name{calAUC}
 \alias{calAUC}
-\title{calculate the AUC based on the offering}
+\title{Calculate Area Under the Concentration–Time Curve (AUC)}
 \usage{
 calAUC(pkData, interval = 1)
 }
+\arguments{
+\item{pkData}{A numeric vector of drug concentrations ordered by time.}
+
+\item{interval}{Numeric. Time interval between consecutive concentration
+measurements (default: 1).}
+}
+\value{
+A numeric value representing the area under the concentration–time curve
+(AUC) in units of concentration × time (e.g. mg·h/L).
+}
 \description{
-calculate the AUC based on the offering
+Computes the area under a concentration–time curve (AUC) using the
+trapezoidal rule, assuming evenly spaced time intervals.
+}
+\details{
+The AUC is calculated using the linear trapezoidal method:
+\deqn{
+\mathrm{AUC} = \sum_{i=1}^{n-1}
+\frac{(C_i + C_{i+1})}{2} \times \Delta t
+}
+where \(C_i\) and \(C_{i+1}\) are consecutive concentration values and
+\(\Delta t\) is the time interval.
+
+This function assumes:
+\itemize{
+\item Concentrations are ordered in time.
+\item Time intervals are constant.
+}
+}
+\examples{
+pk <- c(0.5, 1.2, 2.0, 1.5)
+calAUC(pk, interval = 1)
+
 }

@@ -2,8 +2,7 @@
 % Please edit documentation in R/saveSimulation.R
 \name{formatDownloadFile}
 \alias{formatDownloadFile}
-\title{Separate Save button script for app_RMS.R
-It includes the save function for every modules which needs the Excel output}
+\title{Format simulation results for Excel download}
 \usage{
 formatDownloadFile(
   resultData,
@@ -14,14 +13,60 @@ formatDownloadFile(
 )
 }
 \arguments{
-\item{resultData}{the result stack stored backend}
+\item{resultData}{A list of simulation result objects, typically produced
+by PK/PD simulation functions (e.g. \code{pkpdSimulationDynamic()}), where
+each element corresponds to a treatment tab.}
 
-\item{tempWorkBook}{the created workbook from openxlsx}
+\item{controlFlow}{A list containing global application state, including
+treatment records, drug metadata, and simulation options.}
+
+\item{tempWorkBook}{An \code{openxlsx} workbook object to which formatted
+result sheets will be added.}
+
+\item{selectedTab}{Integer vector indicating which result tabs should be
+exported (default: \code{c(1)}).}
+
+\item{input}{A Shiny \code{input} object (default: \code{input}), included for
+downstream extensibility and consistency with the reactive context.}
+}
+\value{
+The modified \code{openxlsx} workbook object containing the newly added
+result worksheets.
 }
 \description{
-Separate Save button script for app_RMS.R
-It includes the save function for every modules which needs the Excel output
+Writes formatted pharmacokinetic and pharmacodynamic simulation results
+into an Excel workbook, creating one worksheet per selected simulation
+tab and applying appropriate numeric and alignment styles.
 }
-\author{
-Qinhao Wu
+\details{
+For each selected tab, the function:
+\enumerate{
+\item Creates a new worksheet named \code{"result<tabId>"}.
+\item Writes a descriptive header explaining the PK summary table.
+\item Writes the steady‑state pharmacokinetic summary table
+(\code{c_table}) using \code{openxlsx::writeDataTable()}.
+\item Applies predefined numeric and alignment styles for consistent
+presentation.
+}
+
+The exported PK table typically includes steady‑state metrics such as
+Cmin, Cmax, and AUC values across plasma and tissues (if available).
+
+This function is intended to be used as part of a Shiny download handler
+to generate Excel reports for regulatory, clinical, or exploratory use.
+}
+\examples{
+\dontrun{
+wb <- openxlsx::createWorkbook()
+
+wb <- formatDownloadFile(
+  resultData = results,
+  controlFlow = controlFlow,
+  tempWorkBook = wb,
+  selectedTab = c(1, 2)
+)
+
+openxlsx::saveWorkbook(wb, "PKPD_results.xlsx", overwrite = TRUE)
+}
+
 }

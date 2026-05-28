@@ -1,11 +1,82 @@
-#' RxODE module
-#' This script contains the separate function for the passing PKPD parameter
-#' Only one compartment model for demo
-#'
-#' Author: Qinhao Wu
+# RxODE module
+# This script contains the separate function for the passing PKPD parameter
+# Only one compartment model for demo
+#
+# Author: Qinhao Wu
 set.seed(32)
 rxode2::rxSetSeed(32)
 
+
+#' Simulate a reference pharmacokinetic model from PopPK library
+#'
+#' Simulates a reference pharmacokinetic (PK) model defined externally
+#' using an `rxode2` model specification. The simulation supports IV or
+#' oral dosing, inter‑individual variability, covariate effects, and
+#' calculation of exposure (AUC).
+#'
+#' @param dose A list defining the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param mod_meta A list containing model metadata (included for interface
+#'   consistency; not directly modified in this function).
+#' @param mod_settings A list defining covariate information and
+#'   normalization constants to be applied during simulation.
+#' @param mod_unit A list defining model units (not directly used).
+#' @param mod_params A list containing model parameters. Must include:
+#'   \itemize{
+#'     \item `theta`: Fixed‑effect parameter vector.
+#'     \item `omega`: Variance–covariance matrix for inter‑individual variability.
+#'     \item `sigma`: Residual error specification.
+#'   }
+#' @param mod Character string defining the base PK model written in
+#'   `rxode2` syntax.
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#'
+#' @details
+#' This function performs the following steps:
+#' \enumerate{
+#'   \item Constructs an `rxode2` event table with loading and maintenance doses.
+#'   \item Appends an AUC state equation to the supplied PK model.
+#'   \item Applies inter‑individual variability and covariate effects.
+#'   \item Simulates individual PK trajectories using `rxSolve()`.
+#' }
+#'
+#' The AUC is calculated by integrating the central compartment
+#' concentration (`C_centr`) over time:
+#' \deqn{
+#' \frac{d}{dt}(\mathrm{AUC}) = C_\mathrm{centr}
+#' }
+#'
+#' Simulation time is expressed in hours, with output sampled every
+#' 0.1 hours.
+#'
+#' @return
+#' An `rxSolve` simulation object containing individual‑level PK
+#' trajectories and exposure (AUC) for all simulated subjects.
+#'
+#' @examples
+#' \dontrun{
+#' sim <- simulateReferenceModel(
+#'   dose = dose_regimen,
+#'   mod_meta = meta,
+#'   mod_settings = settings,
+#'   mod_unit = units,
+#'   mod_params = params,
+#'   mod = oneCompartment
+#' )
+#' }
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @export
 simulateReferenceModel <- function(dose, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV"){
 
   inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
@@ -50,7 +121,69 @@ simulateReferenceModel <- function(dose, mod_meta, mod_settings, mod_unit, mod_p
   return(sim_p)
 }
 
-#' One-compartment model 
+
+#' Simulate a one‑compartment PK model with AUC calculation
+#'
+#' Simulates a population pharmacokinetic profile using a one‑compartment
+#' model with first‑order absorption and elimination, free‑drug
+#' concentration calculation, and exposure (AUC) tracking.
+#'
+#' @param dose A list defining the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param vd Numeric. Apparent central volume of distribution (Vc).
+#' @param cl Numeric. Apparent clearance (CL).
+#' @param fu Numeric. Fraction unbound in plasma (default: 1).
+#' @param FBio Numeric. Bioavailability fraction (default: 1).
+#' @param ka Numeric. First‑order absorption rate constant (default: 1).
+#' @param ec50 Numeric. Concentration producing 50\% of the maximal
+#'   pharmacodynamic effect (used here only for exposure‑effect calculation).
+#' @param omegaList Numeric vector of length 2 specifying inter‑individual
+#'   variance for `Vc` and `CL` (default: `c(0.2^2, 0.2^2)`).
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#'
+#' @details
+#' This function defines an `rxode2` model with:
+#' \itemize{
+#'   \item A depot compartment with first‑order absorption.
+#'   \item A central compartment with first‑order elimination.
+#'   \item Free‑drug concentration calculation using `fu`.
+#'   \item An auxiliary state variable integrating AUC over time.
+#' }
+#'
+#' For IV dosing, drug is administered directly to the central compartment;
+#' for oral dosing, drug is administered to the depot compartment.
+#'
+#' Inter‑individual variability is applied to clearance and volume using
+#' log‑normal random effects.
+#'
+#' Simulation time is in hours, with output sampled every 0.1 hours.
+#'
+#' @return
+#' An `rxSolve` simulation object containing individual‑level PK
+#' concentration–time profiles and AUC values.
+#'
+#' @examples
+#' \dontrun{
+#' sim <- simulateCoreOneCompartment(
+#'   dose = dose_regimen,
+#'   vd = 50,
+#'   cl = 5,
+#'   ec50 = 0.5
+#' )
+#' }
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @export
 simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ka = 1, ec50, omegaList = c(0.2^2, 0.2^2), ar = "IV"){
   mod <- RxODE({
     Vc <- tv.Vc*exp(eta.Vc)
@@ -116,7 +249,81 @@ simulateCoreOneCompartment <- function(dose, vd, cl,fu=1, FBio = 1, ka = 1, ec50
   return(sim_p)
 }
 
-# currentNo is the dosing regimen number
+
+#' Run dynamic PK–PD simulation with tissue distribution and PTA analysis
+#'
+#' Performs a dynamic pharmacokinetic–pharmacodynamic (PK–PD) simulation
+#' for a selected treatment regimen, including plasma and tissue exposure,
+#' steady‑state metrics, and probability of target attainment (PTA)
+#' calculations.
+#'
+#' @param input A Shiny `input` object containing user selections such as
+#'   EC targets, tissue options, PTA thresholds, and dynamic model settings.
+#' @param output A Shiny `output` object (included for interface consistency;
+#'   not directly modified in this function).
+#' @param controlFlow A list containing global application state, including:
+#'   \itemize{
+#'     \item `treatmentRecord`: Dosing regimens.
+#'     \item `drugRecord`: Drug‑specific PK parameters, tissue site selection,
+#'     and model flags.
+#'     \item `ecHist`: Empirical EC distributions.
+#'     \item `omega`: Inter‑individual variability parameters.
+#'     \item `loadModel`: External population PK model definitions.
+#'     \item `pkTissueTable`: Tissue partition coefficients.
+#'   }
+#' @param currentNo Integer. Index of the treatment arm to simulate.
+#'
+#' @details
+#' This function executes a comprehensive PK–PD workflow:
+#' \enumerate{
+#'   \item Builds a dosing regimen from the selected treatment arm.
+#'   \item Selects drug‑specific PK parameters and EC targets.
+#'   \item Simulates plasma PK using either a core one‑compartment model
+#'   or an externally defined population PK model.
+#'   \item Computes concentration and AUC quantiles over time.
+#'   \item Derives steady‑state exposure metrics (Cmin, Cmax, AUC).
+#'   \item Projects tissue concentrations using partition coefficients.
+#'   \item Calculates PTA at EC50, EC90, and user‑defined thresholds
+#'   for plasma and tissues.
+#' }
+#'
+#' Tissue exposures are calculated by scaling plasma concentrations using
+#' tissue‑specific partition coefficients when available.
+#'
+#' Steady state is approximated as five half‑lives after treatment initiation,
+#' constrained to the simulation duration.
+#'
+#' @return
+#' A named list containing:
+#' \describe{
+#'   \item{drugNo}{Index of the simulated drug.}
+#'   \item{pk_data}{Individual‑level PK simulation output.}
+#'   \item{concentration_qt}{Plasma concentration quantiles over time.}
+#'   \item{tissue_qt}{Plasma and tissue concentration quantiles (if available).}
+#'   \item{c_table}{Summary PK metrics (Cmin, Cmax, AUC) by site.}
+#'   \item{auc_qt}{AUC quantiles over time.}
+#'   \item{ec50}{Selected EC50 value used in the simulation.}
+#'   \item{ec90}{Derived EC90 value.}
+#'   \item{pta50Steady}{PTA results at EC50 at steady state.}
+#'   \item{pta90Steady}{PTA results at EC90 at steady state.}
+#'   \item{ptaMinMax}{PTA results across EC range at steady state.}
+#' }
+#'
+#' @examples
+#' \dontrun{
+#' res <- pkpdSimulationDynamic(
+#'   input = input,
+#'   output = output,
+#'   controlFlow = controlFlow,
+#'   currentNo = 1
+#' )
+#' }
+#'
+#' @importFrom shiny isolate isTruthy req
+#' @importFrom dplyr group_by summarize
+#' @importFrom tibble as_tibble
+#' @importFrom readr parse_number
+#' @export
 pkpdSimulationDynamic <- function(input, output, controlFlow, currentNo){
   dose <- c()
   tempNo <- currentNo

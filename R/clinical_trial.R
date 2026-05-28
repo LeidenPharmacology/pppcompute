@@ -4,6 +4,76 @@ rxode2::rxSetSeed(32)
 
 #' Viral Dynamic Model TCL in vivo - Control Group - SARS-CoV-2
 #' Publication: Esmaeili et al. - 2024 - A unifying model to explain frequent SARS-CoV-2
+
+#' Simulate clinical trial PK–viral dynamics under control conditions
+#'
+#' Simulates pharmacokinetics (PK) and viral dynamics using a one‑compartment
+#' PK model coupled with an extended clinical target‑cell limited (TCL)
+#' viral dynamics model, representing a clinical‑trial control or reference
+#' scenario.
+#'
+#' @param dose A list defining the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param vd Numeric. Apparent central volume of distribution (Vc).
+#' @param cl Numeric. Apparent clearance (CL).
+#' @param fu Numeric. Fraction unbound in plasma (default: 1).
+#' @param FBio Numeric. Bioavailability fraction (default: 1).
+#' @param ka Numeric. Absorption rate constant.
+#' @param ec50 Numeric. Concentration producing 50\% of maximal drug effect.
+#' @param N Integer. Number of simulated individuals.
+#' @param omegaList Numeric vector (length 2) defining inter‑individual
+#'   variability on Vc and CL.
+#' @param T0 Numeric. Initial number of target cells
+#'   (default: \eqn{10^7}).
+#' @param V0 Numeric. Initial viral load (default: 3000).
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#'
+#' @details
+#' This function:
+#' \enumerate{
+#'   \item Combines a one‑compartment PK model with an extended clinical
+#'   TCL viral dynamics model.
+#'   \item Applies an Emax drug effect on viral production using free
+#'   central‑compartment concentration.
+#'   \item Introduces inter‑individual variability on PK and viral
+#'   parameters.
+#'   \item Simulates dosing via an `rxode2` event table.
+#' }
+#'
+#' Viral dynamics include eclipse and productive infection stages, immune‑
+#' mediated killing, and time‑dependent effects consistent with clinical
+#' trial viral load observations.
+#'
+#' Simulation time is expressed in days, with output sampled every 0.1 day.
+#'
+#' @return
+#' An `rxSolve` simulation object containing individual‑level PK and viral
+#' dynamics trajectories for all simulated subjects.
+#'
+#' @examples
+#' \dontrun{
+#' sim <- simulateClinicalTrialControl(
+#'   dose = dose_regimen,
+#'   vd = 50,
+#'   cl = 5,
+#'   ka = 1.2,
+#'   ec50 = 0.6,
+#'   N = 100
+#' )
+#' }
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @export
 simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, N, omegaList = c(0.2^2, 0.2^2), 
                                          T0 = 1e7, V0 = 3000,ar="IV"){
   T0 <- T0
@@ -78,6 +148,85 @@ simulateClinicalTrialControl <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, e
   sim_p  <- rxSolve(modPKPD, Params, ev, inits, omega=omega)
   return(sim_p)
 }
+
+#' Simulate clinical trial PK–viral dynamics model with external PK structure
+#'
+#' Simulates viral dynamics using an externally defined pharmacokinetic (PK)
+#' model coupled with an extended clinical target‑cell limited (TCL)
+#' viral dynamics model, including immune‑mediated effects and a
+#' concentration‑dependent drug effect.
+#'
+#' @param dose A list defining the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param ec50 Numeric. Concentration producing 50\% of maximal antiviral effect.
+#' @param T0 Numeric. Initial number of target cells.
+#' @param V0 Numeric. Initial viral load.
+#' @param N Integer. Number of simulated individuals.
+#' @param mod_meta A list containing model metadata (kept for interface
+#'   consistency; not modified internally).
+#' @param mod_settings A list defining covariate information and normalization
+#'   constants to be applied during simulation.
+#' @param mod_unit A list defining model units (included for completeness;
+#'   not directly used).
+#' @param mod_params A list containing model parameters. Must include:
+#'   \itemize{
+#'     \item `theta`: Fixed‑effect parameter vector.
+#'     \item `omega`: Variance–covariance matrix for inter‑individual variability.
+#'     \item `sigma`: Residual error specification.
+#'   }
+#' @param mod Character string defining the base PK model, which is combined
+#'   with the clinical TCL viral dynamics model.
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#'
+#' @details
+#' This function:
+#' \enumerate{
+#'   \item Appends the clinical TCL viral dynamics model to a user‑supplied
+#'   PK model.
+#'   \item Initializes viral and cellular state variables.
+#'   \item Applies an Emax drug effect on viral production using central
+#'   compartment concentration.
+#'   \item Introduces inter‑individual variability on viral dynamic and
+#'   PK parameters.
+#'   \item Incorporates normalized covariate effects from `mod_settings`.
+#'   \item Simulates dosing and sampling using an `rxode2` event table.
+#' }
+#'
+#' All simulations are performed in hours, with outputs sampled every
+#' 0.1 hours.
+#'
+#' @return
+#' An `rxSolve` simulation object containing individual‑level PK and viral
+#' dynamics trajectories for all simulated subjects.
+#'
+#' @examples
+#' \dontrun{
+#' sim <- simulateClinicalTrialModel(
+#'   dose = dose_regimen,
+#'   ec50 = 0.7,
+#'   T0 = 1e7,
+#'   V0 = 1e5,
+#'   N = 100,
+#'   mod_meta = meta,
+#'   mod_settings = settings,
+#'   mod_unit = units,
+#'   mod_params = params,
+#'   mod = oneCompartment
+#' )
+#' }
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @export
 simulateClinicalTrialModel <- function(dose, ec50, T0, V0, N, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV"){
   
   inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
@@ -137,6 +286,87 @@ simulateClinicalTrialModel <- function(dose, ec50, T0, V0, N, mod_meta, mod_sett
 }
 
 # Main function to start the clinical trial simulation for sample size 
+
+#' Simulate a virtual clinical trial and estimate required sample size
+#'
+#' Runs a simulation‑based virtual clinical trial comparing a treatment
+#' regimen against a control regimen, and iteratively estimates the sample
+#' size required to achieve a desired statistical power for a selected
+#' virological endpoint.
+#'
+#' @param input A Shiny `input` object containing user‑defined trial settings,
+#'   including endpoint selection, hypothesis test, significance level,
+#'   target power, group size ratio, and viral dynamics model choice.
+#' @param output A Shiny `output` object (included for interface consistency;
+#'   not directly modified in this function).
+#' @param controlFlow A list containing global application state, including:
+#'   \itemize{
+#'     \item `treatmentRecord`: Dosing regimens for each treatment arm.
+#'     \item `drugRecord`: Drug‑specific PK parameters and metadata.
+#'     \item `ecHist`: Empirical EC distributions.
+#'     \item `omega`: Inter‑individual variability definitions.
+#'     \item `loadModel`: External PK model definitions (if applicable).
+#'   }
+#' @param currentNo Integer. Index of the treatment arm to be evaluated
+#'   (default: 1).
+#'
+#' @details
+#' This function performs a simulation‑based power analysis using the
+#' following steps:
+#' \enumerate{
+#'   \item Constructs treatment and control dosing regimens based on user
+#'   selection.
+#'   \item Selects drug‑specific PK parameters and EC values.
+#'   \item Repeatedly simulates control and treatment arms using PK–viral
+#'   dynamics models.
+#'   \item Computes endpoint values for each simulated subject.
+#'   \item Performs statistical hypothesis testing (t‑test or Wilcoxon test)
+#'   between arms.
+#'   \item Estimates empirical power as the proportion of significant tests.
+#'   \item Iteratively adjusts sample size until target power is reached.
+#' }
+#'
+#' Supported endpoints include:
+#' \itemize{
+#'   \item `AVL`: Final viral load (log\eqn{_{10}} scale).
+#'   \item `AUC`: Viral exposure (area under the viral load curve).
+#' }
+#'
+#' Bonferroni correction is applied to control the type I error rate across
+#' repeated simulations.
+#'
+#' Virtual population check (VPC) summaries with confidence intervals are
+#' generated for both control and treatment arms.
+#'
+#' @return
+#' A named list containing:
+#' \describe{
+#'   \item{controlN}{Estimated required sample size for the control group.}
+#'   \item{treatmentN}{Estimated required sample size for the treatment group.}
+#'   \item{effectSize}{Estimated effect size (Cohen's d).}
+#'   \item{controlMean}{Mean endpoint value in the control group.}
+#'   \item{treatmentMean}{Mean endpoint value in the treatment group.}
+#'   \item{controlSD}{Standard deviation of the control group endpoint.}
+#'   \item{treatmentSD}{Standard deviation of the treatment group endpoint.}
+#'   \item{timeLimit}{Trial duration (days).}
+#'   \item{vpc_treatment}{Virtual population check summaries for both arms.}
+#' }
+#'
+#' @examples
+#' \dontrun{
+#' trialResult <- simClinicalTrial(
+#'   input = input,
+#'   output = output,
+#'   controlFlow = controlFlow,
+#'   currentNo = 1
+#' )
+#' }
+#'
+#' @importFrom shiny isolate isTruthy
+#' @importFrom dplyr group_by summarize
+#' @importFrom readr parse_number
+#' @importFrom stats t.test wilcox.test qnorm
+#' @export
 simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
   dose <- c()
   tempNo <- currentNo
@@ -517,6 +747,85 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
 }
 
 
+#' Estimate empirical power for a virtual clinical trial
+#'
+#' Computes empirical statistical power for a virtual clinical trial by
+#' repeatedly simulating treatment and control groups using PK–viral
+#' dynamics models and evaluating the probability of detecting a treatment
+#' effect at a specified significance level.
+#'
+#' @param input A Shiny `input` object containing trial configuration,
+#'   including endpoint selection, hypothesis test, significance level,
+#'   EC choice, group sizes, and viral dynamics model selection.
+#' @param output A Shiny `output` object (included for interface consistency;
+#'   not directly modified by this function).
+#' @param controlFlow A list containing global application state, including:
+#'   \itemize{
+#'     \item `treatmentRecord`: Dosing regimens for all treatment arms.
+#'     \item `drugRecord`: Drug‑specific PK parameters and metadata.
+#'     \item `ecHist`: Empirical EC distributions.
+#'     \item `omega`: Inter‑individual variability definitions.
+#'     \item `loadModel`: External PK model definitions (if applicable).
+#'   }
+#' @param currentNo Integer. Index of the treatment arm being evaluated
+#'   (default: 1).
+#'
+#' @details
+#' This function performs a Monte‑Carlo power calculation:
+#'
+#' \enumerate{
+#'   \item Constructs dosing regimens for treatment and control arms.
+#'   \item Selects drug‑specific PK parameters and EC50 values.
+#'   \item Repeatedly simulates treatment and control populations using
+#'   PK–TCL or clinical viral dynamics models.
+#'   \item Extracts endpoint values at the end of follow‑up.
+#'   \item Performs hypothesis testing (t‑test or Wilcoxon test).
+#'   \item Estimates empirical power as the proportion of simulations with
+#'   significant results.
+#' }
+#'
+#' Supported endpoints include:
+#' \itemize{
+#'   \item `AVL`: Final viral load (log\eqn{_{10}} scale).
+#'   \item `AUC`: Viral load area under the curve.
+#' }
+#'
+#' Bonferroni correction is applied to control the family‑wise type I error
+#' rate when multiple simulations are performed.
+#'
+#' Virtual population check (VPC) summaries with confidence intervals are
+#' generated for descriptive comparison of treatment and control arms.
+#'
+#' @return
+#' A named list containing:
+#' \describe{
+#'   \item{power}{Empirical power as a percentage.}
+#'   \item{effectSize}{Estimated effect size (Cohen’s \eqn{d}).}
+#'   \item{controlMean}{Mean endpoint value in the control group.}
+#'   \item{treatmentMean}{Mean endpoint value in the treatment group.}
+#'   \item{controlSD}{Standard deviation of the control group endpoint.}
+#'   \item{treatmentSD}{Standard deviation of the treatment group endpoint.}
+#'   \item{timeLimit}{Trial duration (days).}
+#'   \item{simulation}{Viral load quantiles for treatment and control.}
+#'   \item{quantile_treatment}{Treatment‑arm viral load quantiles.}
+#'   \item{vpc_treatment}{VPC summaries for control and treatment arms.}
+#' }
+#'
+#' @examples
+#' \dontrun{
+#' powerRes <- empiricalPower(
+#'   input = input,
+#'   output = output,
+#'   controlFlow = controlFlow,
+#'   currentNo = 1
+#' )
+#' }
+#'
+#' @importFrom shiny isolate isTruthy
+#' @importFrom dplyr group_by summarize
+#' @importFrom readr parse_number
+#' @importFrom stats t.test wilcox.test qnorm
+#' @export
 empiricalPower <- function(input, output, controlFlow, currentNo = 1){
   # Treatment Group
   dose <- c()

@@ -1,8 +1,61 @@
-#' Separate Save button script for app_RMS.R
-#' It includes the save function for every modules which needs the Excel output
-#' @author Qinhao Wu
-#' @param resultData the result stack stored backend
-#' @param tempWorkBook the created workbook from openxlsx
+
+#' Format simulation results for Excel download
+#'
+#' Writes formatted pharmacokinetic and pharmacodynamic simulation results
+#' into an Excel workbook, creating one worksheet per selected simulation
+#' tab and applying appropriate numeric and alignment styles.
+#'
+#' @param resultData A list of simulation result objects, typically produced
+#'   by PK/PD simulation functions (e.g. `pkpdSimulationDynamic()`), where
+#'   each element corresponds to a treatment tab.
+#' @param controlFlow A list containing global application state, including
+#'   treatment records, drug metadata, and simulation options.
+#' @param tempWorkBook An `openxlsx` workbook object to which formatted
+#'   result sheets will be added.
+#' @param selectedTab Integer vector indicating which result tabs should be
+#'   exported (default: `c(1)`).
+#' @param input A Shiny `input` object (default: `input`), included for
+#'   downstream extensibility and consistency with the reactive context.
+#'
+#' @details
+#' For each selected tab, the function:
+#' \enumerate{
+#'   \item Creates a new worksheet named `"result<tabId>"`.
+#'   \item Writes a descriptive header explaining the PK summary table.
+#'   \item Writes the steady‑state pharmacokinetic summary table
+#'   (`c_table`) using `openxlsx::writeDataTable()`.
+#'   \item Applies predefined numeric and alignment styles for consistent
+#'   presentation.
+#' }
+#'
+#' The exported PK table typically includes steady‑state metrics such as
+#' Cmin, Cmax, and AUC values across plasma and tissues (if available).
+#'
+#' This function is intended to be used as part of a Shiny download handler
+#' to generate Excel reports for regulatory, clinical, or exploratory use.
+#'
+#' @return
+#' The modified `openxlsx` workbook object containing the newly added
+#' result worksheets.
+#'
+#' @examples
+#' \dontrun{
+#' wb <- openxlsx::createWorkbook()
+#'
+#' wb <- formatDownloadFile(
+#'   resultData = results,
+#'   controlFlow = controlFlow,
+#'   tempWorkBook = wb,
+#'   selectedTab = c(1, 2)
+#' )
+#'
+#' openxlsx::saveWorkbook(wb, "PKPD_results.xlsx", overwrite = TRUE)
+#' }
+#'
+#' @importFrom openxlsx addWorksheet writeData writeDataTable createStyle
+#' @importFrom shiny reactiveValues
+#' @importFrom tibble as_tibble
+#' @export
 formatDownloadFile <- function(resultData, controlFlow, tempWorkBook, selectedTab = c(1), input = input){
   saveStack <- reactiveValues()
   styleDigitNormal <- createStyle(numFmt = "0.0000")

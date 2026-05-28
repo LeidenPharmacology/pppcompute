@@ -2,7 +2,7 @@
 % Please edit documentation in R/viral_dynamics.R
 \name{simulateTCLModel}
 \alias{simulateTCLModel}
-\title{Viral Dynamic Model TCL}
+\title{Simulate a combined PK–viral dynamics target cell–limited (TCL) model}
 \usage{
 simulateTCLModel(
   dose,
@@ -20,6 +20,65 @@ simulateTCLModel(
   N = 100
 )
 }
+\arguments{
+\item{dose}{A list describing the dosing regimen. Expected elements include:
+\itemize{
+\item \code{ld}: Loading dose amount.
+\item \code{md}: Maintenance dose amount.
+\item \code{inf1}: Infusion duration (minutes).
+\item \code{Delay1}: Time to first dose (days).
+\item \code{ii1}: Dosing interval (hours).
+\item \code{nbr1}: Number of doses.
+\item \code{D1}: Total treatment duration (days).
+}}
+
+\item{vd}{Numeric. Apparent central volume of distribution (Vc).}
+
+\item{cl}{Numeric. Apparent clearance (CL).}
+
+\item{fu}{Numeric. Fraction unbound in plasma (default: 1).}
+
+\item{FBio}{Numeric. Bioavailability fraction (default: 1).}
+
+\item{ka}{Numeric. Absorption rate constant.}
+
+\item{ec50}{Numeric. Concentration corresponding to 50\% drug effect.}
+
+\item{omegaList}{Numeric vector of variances for inter‑individual
+variability on Vc and CL (default: \code{c(0.2^2, 0.2^2)}).}
+
+\item{T0}{Numeric. Initial number of target cells.}
+
+\item{V0}{Numeric. Initial viral load.}
+
+\item{DAY_init}{Numeric. Initial simulation day (default: 5).}
+
+\item{ar}{Character. Administration route, either \code{"IV"} or \code{"oral"}
+(default: \code{"IV"}).}
+
+\item{N}{Integer. Number of simulated individuals (default: 100).}
+}
+\value{
+An \code{rxSolve} simulation object containing individual‑level PK and viral
+dynamics trajectories for all simulated subjects.
+}
 \description{
-Viral Dynamic Model TCL
+Simulates pharmacokinetics (PK) and viral dynamics using a coupled
+one‑compartment PK model and a target cell–limited (TCL) viral dynamics
+model with a concentration‑dependent drug effect.
+}
+\details{
+This function:
+\enumerate{
+\item Combines a one‑compartment PK model and TCL viral dynamics model.
+\item Introduces inter‑individual variability on PK and viral parameters.
+\item Applies an Emax drug effect on viral production using free drug
+concentration.
+\item Simulates either IV or oral dosing using an event table.
+}
+
+PK and viral dynamics are simulated simultaneously using
+\pkg{rxode2}, with stochastic variation introduced via an omega matrix.
+
+Time is simulated in hours, with sampling every 0.1 hours.
 }

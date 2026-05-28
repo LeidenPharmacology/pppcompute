@@ -3,7 +3,8 @@
 \name{simulateClinicalTrialControl}
 \alias{simulateClinicalTrialControl}
 \title{Viral Dynamic Model TCL in vivo - Control Group - SARS-CoV-2
-Publication: Esmaeili et al. - 2024 - A unifying model to explain frequent SARS-CoV-2}
+Publication: Esmaeili et al. - 2024 - A unifying model to explain frequent SARS-CoV-2
+Simulate clinical trial PK–viral dynamics under control conditions}
 \usage{
 simulateClinicalTrialControl(
   dose,
@@ -20,7 +21,81 @@ simulateClinicalTrialControl(
   ar = "IV"
 )
 }
+\arguments{
+\item{dose}{A list defining the dosing regimen. Expected elements include:
+\itemize{
+\item \code{ld}: Loading dose amount.
+\item \code{md}: Maintenance dose amount.
+\item \code{inf1}: Infusion duration (minutes).
+\item \code{Delay1}: Time to first dose (days).
+\item \code{ii1}: Dosing interval (hours).
+\item \code{nbr1}: Number of doses.
+\item \code{D1}: Total treatment duration (days).
+}}
+
+\item{vd}{Numeric. Apparent central volume of distribution (Vc).}
+
+\item{cl}{Numeric. Apparent clearance (CL).}
+
+\item{fu}{Numeric. Fraction unbound in plasma (default: 1).}
+
+\item{FBio}{Numeric. Bioavailability fraction (default: 1).}
+
+\item{ka}{Numeric. Absorption rate constant.}
+
+\item{ec50}{Numeric. Concentration producing 50\\% of maximal drug effect.}
+
+\item{N}{Integer. Number of simulated individuals.}
+
+\item{omegaList}{Numeric vector (length 2) defining inter‑individual
+variability on Vc and CL.}
+
+\item{T0}{Numeric. Initial number of target cells
+(default: \eqn{10^7}).}
+
+\item{V0}{Numeric. Initial viral load (default: 3000).}
+
+\item{ar}{Character. Administration route, either \code{"IV"} or \code{"oral"}
+(default: \code{"IV"}).}
+}
+\value{
+An \code{rxSolve} simulation object containing individual‑level PK and viral
+dynamics trajectories for all simulated subjects.
+}
 \description{
-Viral Dynamic Model TCL in vivo - Control Group - SARS-CoV-2
-Publication: Esmaeili et al. - 2024 - A unifying model to explain frequent SARS-CoV-2
+Simulates pharmacokinetics (PK) and viral dynamics using a one‑compartment
+PK model coupled with an extended clinical target‑cell limited (TCL)
+viral dynamics model, representing a clinical‑trial control or reference
+scenario.
+}
+\details{
+This function:
+\enumerate{
+\item Combines a one‑compartment PK model with an extended clinical
+TCL viral dynamics model.
+\item Applies an Emax drug effect on viral production using free
+central‑compartment concentration.
+\item Introduces inter‑individual variability on PK and viral
+parameters.
+\item Simulates dosing via an \code{rxode2} event table.
+}
+
+Viral dynamics include eclipse and productive infection stages, immune‑
+mediated killing, and time‑dependent effects consistent with clinical
+trial viral load observations.
+
+Simulation time is expressed in days, with output sampled every 0.1 day.
+}
+\examples{
+\dontrun{
+sim <- simulateClinicalTrialControl(
+  dose = dose_regimen,
+  vd = 50,
+  cl = 5,
+  ka = 1.2,
+  ec50 = 0.6,
+  N = 100
+)
+}
+
 }

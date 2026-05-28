@@ -2,18 +2,35 @@
 % Please edit documentation in R/util.R
 \name{calPTA}
 \alias{calPTA}
-\title{get the input from the results, individual PTA}
+\title{Calculate individual Probability of Target Attainment (PTA)}
 \usage{
 calPTA(pkData, threshold)
 }
 \arguments{
-\item{pkData}{the input list of drug concentration}
+\item{pkData}{A numeric vector of drug concentrations over time for
+an individual.}
 
-\item{threshold}{the input PTA threshold, such as EC50}
+\item{threshold}{Numeric. The efficacy threshold concentration
+(e.g. EC50 or EC90).}
 }
 \value{
-percentage of the time over threshold
+A numeric value between 0 and 1 representing the Probability of
+Target Attainment (PTA).
 }
 \description{
-get the input from the results, individual PTA
+Computes the probability that a pharmacokinetic concentration profile
+remains at or above a specified efficacy threshold.
+}
+\details{
+PTA is calculated as the proportion of concentration values that
+meet or exceed the specified threshold:
+\deqn{
+\frac{\text{Number of concentrations } \ge \text{ threshold}}
+{\text{Total number of concentrations}}
+}
+}
+\examples{
+pk <- c(0.5, 1.2, 2.1, 0.9, 1.5)
+calPTA(pk, threshold = 1)
+
 }

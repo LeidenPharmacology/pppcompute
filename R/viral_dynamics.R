@@ -1,7 +1,60 @@
 set.seed(32)
 rxode2::rxSetSeed(32)
 
-#' Viral Dynamic Model TCL
+
+#' Simulate a combined PK–viral dynamics target cell–limited (TCL) model
+#'
+#' Simulates pharmacokinetics (PK) and viral dynamics using a coupled
+#' one‑compartment PK model and a target cell–limited (TCL) viral dynamics
+#' model with a concentration‑dependent drug effect.
+#'
+#' @param dose A list describing the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param vd Numeric. Apparent central volume of distribution (Vc).
+#' @param cl Numeric. Apparent clearance (CL).
+#' @param fu Numeric. Fraction unbound in plasma (default: 1).
+#' @param FBio Numeric. Bioavailability fraction (default: 1).
+#' @param ka Numeric. Absorption rate constant.
+#' @param ec50 Numeric. Concentration corresponding to 50% drug effect.
+#' @param omegaList Numeric vector of variances for inter‑individual
+#'   variability on Vc and CL (default: `c(0.2^2, 0.2^2)`).
+#' @param T0 Numeric. Initial number of target cells.
+#' @param V0 Numeric. Initial viral load.
+#' @param DAY_init Numeric. Initial simulation day (default: 5).
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#' @param N Integer. Number of simulated individuals (default: 100).
+#'
+#' @details
+#' This function:
+#' \enumerate{
+#'   \item Combines a one‑compartment PK model and TCL viral dynamics model.
+#'   \item Introduces inter‑individual variability on PK and viral parameters.
+#'   \item Applies an Emax drug effect on viral production using free drug
+#'   concentration.
+#'   \item Simulates either IV or oral dosing using an event table.
+#' }
+#'
+#' PK and viral dynamics are simulated simultaneously using
+#' \pkg{rxode2}, with stochastic variation introduced via an omega matrix.
+#'
+#' Time is simulated in hours, with sampling every 0.1 hours.
+#'
+#' @return
+#' An `rxSolve` simulation object containing individual‑level PK and viral
+#' dynamics trajectories for all simulated subjects.
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @export
 simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaList = c(0.2^2, 0.2^2), T0, V0, DAY_init = 5,ar="IV",N=100){
   T0 <- T0
   V0 <- V0
@@ -67,6 +120,67 @@ simulateTCLModel <- function(dose, vd, cl,fu=1, FBio = 1, ka = ka, ec50, omegaLi
   sim_p  <- rxSolve(modPKPD, Params, ev, inits, omega=omega)
   return(sim_p)
 }
+
+#' Simulate a PopPK library's PK and TCL viral dynamics model
+#'
+#' Simulates viral dynamics using a PopPK library pharmacokinetic (PK) model
+#' coupled with a target cell–limited (TCL) viral dynamics model, with
+#' drug effect modeled via an Emax relationship.
+#'
+#' @param dose A list defining the dosing regimen. Expected elements include:
+#'   \itemize{
+#'     \item `ld`: Loading dose amount.
+#'     \item `md`: Maintenance dose amount.
+#'     \item `inf1`: Infusion duration (minutes).
+#'     \item `Delay1`: Time to first dose (days).
+#'     \item `ii1`: Dosing interval (hours).
+#'     \item `nbr1`: Number of doses.
+#'     \item `D1`: Total treatment duration (days).
+#'   }
+#' @param ec50 Numeric. Concentration producing 50\% of maximal drug effect.
+#' @param T0 Numeric. Initial number of target cells.
+#' @param V0 Numeric. Initial viral load.
+#' @param mod_meta A list containing model metadata (not directly modified
+#'   in this function, included for interface consistency).
+#' @param mod_settings A list defining model settings, including covariate
+#'   definitions and normalization constants.
+#' @param mod_unit A list defining model units (not directly used here).
+#' @param mod_params A list of model parameters. Must include:
+#'   \itemize{
+#'     \item `theta`: Fixed‑effect parameter vector.
+#'     \item `omega`: Variance–covariance matrix for inter‑individual variability.
+#'     \item `sigma`: Residual error specification.
+#'   }
+#' @param mod Character string defining the base PK model to which the TCL
+#'   viral dynamics model is appended.
+#' @param ar Character. Administration route, either `"IV"` or `"oral"`
+#'   (default: `"IV"`).
+#' @param N Integer. Number of simulated individuals (default: 100).
+#'
+#' @details
+#' This function:
+#' \enumerate{
+#'   \item Appends a TCL viral dynamics model to a reference PK model.
+#'   \item Initializes viral and target‑cell compartments.
+#'   \item Adds variability to viral dynamic parameters and PK parameters.
+#'   \item Incorporates covariate effects from `mod_settings`.
+#'   \item Simulates dosing via an `rxode2` event table.
+#' }
+#'
+#' Drug effect on viral production is described using an Emax model based
+#' on free central compartment concentration.
+#'
+#' All simulations are performed in hours, with output sampled every
+#' 0.1 hours.
+#'
+#' @return
+#' An `rxSolve` simulation object containing population‑level PK and viral
+#' dynamics trajectories for all simulated individuals.
+#'
+#' @import rxode2
+#' @importFrom dplyr %>%
+#' @importFrom stats rnorm
+#' @export
 simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings, mod_unit, mod_params, mod, ar = "IV", N=100){
   
   inf_time_ld <- dose$inf1/60.0   # loading dose infusion time in hours, 1/60 hour = 1 minute
@@ -120,6 +234,76 @@ simulateTCLReferenceModel <- function(dose, ec50, T0, V0, mod_meta, mod_settings
   return(sim_p)
 }
 
+
+#' Run integrated PK–PD viral dynamics simulation for a treatment scenario
+#'
+#' Executes a full pharmacokinetic–pharmacodynamic (PK–PD) viral dynamics
+#' simulation for a selected treatment arm, including control comparison,
+#' concentration quantiles, viral load trajectories, and derived summary
+#' metrics.
+#'
+#' @param input A Shiny `input` object containing user‑defined simulation
+#'   settings such as viral load, cell number, EC selection, and model choice.
+#' @param output A Shiny `output` object (included for interface consistency;
+#'   not directly modified in this function).
+#' @param controlFlow A list containing global application state, including:
+#'   \itemize{
+#'     \item `treatmentRecord`: Dosing regimens per treatment arm.
+#'     \item `drugRecord`: Drug‑specific PK parameters and metadata.
+#'     \item `ecHist`: Empirical EC distributions.
+#'     \item `omega`: Inter‑individual variability definitions.
+#'     \item `loadModel`: External PK model definitions (if applicable).
+#'   }
+#' @param currentNo Integer. Index of the current treatment arm to simulate.
+#'
+#' @details
+#' This function performs the following steps:
+#' \enumerate{
+#'   \item Constructs treatment and control dosing regimens.
+#'   \item Selects drug‑specific PK parameters and EC values.
+#'   \item Chooses between default and clinical viral dynamics models.
+#'   \item Runs population simulations using PK–TCL models.
+#'   \item Computes time‑wise concentration, AUC, and viral load quantiles.
+#'   \item Derives viral suppression metrics (e.g. time above threshold,
+#'   log‑drop times).
+#'   \item Returns structured results for downstream visualization and tables.
+#' }
+#'
+#' Concentration and viral load quantiles are constrained to a minimum value
+#' to avoid instability on log scales.
+#'
+#' Time is simulated in hours internally but converted to days for output
+#' visualization when using the default viral dynamics model.
+#'
+#' @return
+#' A named list containing:
+#' \describe{
+#'   \item{drugNo}{Index of the simulated drug.}
+#'   \item{pk_data}{Individual‑level PK–viral simulation output.}
+#'   \item{concentration_qt}{Time‑wise concentration quantiles.}
+#'   \item{virus_qt}{Viral load quantiles for treatment and control.}
+#'   \item{ec50}{Selected EC50 value used in the simulation.}
+#'   \item{ec90}{Derived EC90 value.}
+#'   \item{timeLimit}{Simulation duration (days).}
+#'   \item{viralTable}{Summary viral suppression metrics.}
+#'   \item{AUC}{Average exposure summary.}
+#'   \item{delayTime}{Treatment start delay (days).}
+#' }
+#'
+#' @examples
+#' \dontrun{
+#' results <- pkpdSimulationViral(
+#'   input = input,
+#'   output = output,
+#'   controlFlow = controlFlow,
+#'   currentNo = 1
+#' )
+#' }
+#'
+#' @importFrom shiny isolate isTruthy
+#' @importFrom dplyr group_by summarize
+#' @importFrom tibble as_tibble
+#' @export
 pkpdSimulationViral <- function(input, output, controlFlow, currentNo){
   dose <- c()
   tempNo <- currentNo

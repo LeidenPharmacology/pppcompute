@@ -2,16 +2,60 @@
 % Please edit documentation in R/util.R
 \name{calEC}
 \alias{calEC}
-\title{get the input from the results, estimated EC from PTA}
+\title{Estimate efficacy concentration difference from PTA target}
 \usage{
 calEC(thList, pta, indData, ptaTh, tau)
 }
 \arguments{
-\item{pkData}{the input list of drug concentration}
+\item{thList}{Numeric vector of candidate concentration thresholds
+(e.g. multiples of EC50 or EC90).}
+
+\item{pta}{Numeric. Target PTA percentage (e.g. 90 for 90\% PTA).}
+
+\item{indData}{A list of individual PK data frames, usually obtained
+via \code{dplyr::group_split()}. Each data frame must contain columns
+\code{time} and \code{C_centr}.}
+
+\item{ptaTh}{Numeric. Individual-level PTA cutoff used to determine
+target attainment (e.g. 0.9).}
+
+\item{tau}{Numeric. Time threshold (hours) defining the analysis window.
+Only concentrations after \code{tau} are used.}
 }
 \value{
-percentage of the time over threshold
+A numeric vector of differences between calculated PTA (\%) and the
+target PTA (\code{pta}) for each concentration in \code{thList}.
 }
 \description{
-get the input from the results, estimated EC from PTA
+Computes the difference between the population Probability of Target
+Attainment (PTA) and a specified PTA target across a range of
+concentration thresholds. This function is typically used as an
+objective function when estimating EC values from PTA criteria.
+}
+\details{
+For each individual and each concentration in \code{thList}, the function:
+\enumerate{
+\item Computes individual PTA using \code{\link[=calPTA]{calPTA()}}.
+\item Determines whether the PTA meets or exceeds \code{ptaTh}.
+\item Aggregates results across individuals to calculate population PTA.
+}
+
+The returned value represents the difference between the calculated
+population PTA (\%) and the target \code{pta}. A value of zero indicates that
+the PTA target has been met exactly.
+
+This structure makes the function suitable for root-finding or
+optimization routines when estimating EC values from PTA targets.
+}
+\examples{
+\dontrun{
+calEC(
+  thList = seq(0.5, 2, by = 0.25),
+  pta = 90,
+  indData = pk_by_individual,
+  ptaTh = 0.9,
+  tau = 24
+)
+}
+
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/rxode_module.R
 \name{simulateCoreOneCompartment}
 \alias{simulateCoreOneCompartment}
-\title{One-compartment model}
+\title{Simulate a one‑compartment PK model with AUC calculation}
 \usage{
 simulateCoreOneCompartment(
   dose,
@@ -16,6 +16,71 @@ simulateCoreOneCompartment(
   ar = "IV"
 )
 }
+\arguments{
+\item{dose}{A list defining the dosing regimen. Expected elements include:
+\itemize{
+\item \code{ld}: Loading dose amount.
+\item \code{md}: Maintenance dose amount.
+\item \code{inf1}: Infusion duration (minutes).
+\item \code{Delay1}: Time to first dose (days).
+\item \code{ii1}: Dosing interval (hours).
+\item \code{nbr1}: Number of doses.
+\item \code{D1}: Total treatment duration (days).
+}}
+
+\item{vd}{Numeric. Apparent central volume of distribution (Vc).}
+
+\item{cl}{Numeric. Apparent clearance (CL).}
+
+\item{fu}{Numeric. Fraction unbound in plasma (default: 1).}
+
+\item{FBio}{Numeric. Bioavailability fraction (default: 1).}
+
+\item{ka}{Numeric. First‑order absorption rate constant (default: 1).}
+
+\item{ec50}{Numeric. Concentration producing 50\\% of the maximal
+pharmacodynamic effect (used here only for exposure‑effect calculation).}
+
+\item{omegaList}{Numeric vector of length 2 specifying inter‑individual
+variance for \code{Vc} and \code{CL} (default: \code{c(0.2^2, 0.2^2)}).}
+
+\item{ar}{Character. Administration route, either \code{"IV"} or \code{"oral"}
+(default: \code{"IV"}).}
+}
+\value{
+An \code{rxSolve} simulation object containing individual‑level PK
+concentration–time profiles and AUC values.
+}
 \description{
-One-compartment model
+Simulates a population pharmacokinetic profile using a one‑compartment
+model with first‑order absorption and elimination, free‑drug
+concentration calculation, and exposure (AUC) tracking.
+}
+\details{
+This function defines an \code{rxode2} model with:
+\itemize{
+\item A depot compartment with first‑order absorption.
+\item A central compartment with first‑order elimination.
+\item Free‑drug concentration calculation using \code{fu}.
+\item An auxiliary state variable integrating AUC over time.
+}
+
+For IV dosing, drug is administered directly to the central compartment;
+for oral dosing, drug is administered to the depot compartment.
+
+Inter‑individual variability is applied to clearance and volume using
+log‑normal random effects.
+
+Simulation time is in hours, with output sampled every 0.1 hours.
+}
+\examples{
+\dontrun{
+sim <- simulateCoreOneCompartment(
+  dose = dose_regimen,
+  vd = 50,
+  cl = 5,
+  ec50 = 0.5
+)
+}
+
 }
