@@ -26,13 +26,13 @@ library(pracma)
 
 
 # Extra files for the 
-if(!interactive()){
+# if(!interactive()){
   source("clinical_trial.R")
   source("viral_dynamics.R")
   source("rxode_module.R")
   source("saveSimulation.R")
   source("util.R")
-}
+# }
 
 # 06-27: Maybe to retire code for the header modification when half-fold or fully open
 css <- c(

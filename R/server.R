@@ -74,7 +74,7 @@ server <- function(input, output, session) {
     virusFamily <- controlFlow$virusList$Virus.Family %>% unique
     virusGroup <- controlFlow$virusList$Virus.Group %>% unique
     updateSelectizeInput(session, inputId = "virusInput", choices = c("Select Virus"="", sort(virusName)))
-    updateSelectizeInput(session, inputId = "virusFamilyInput", choices = c("Select Viral Family"="", sort(virusFamily)))
+    updateSelectizeInput(session, inputId = "virusFamilyInput", choices = c("Select Viral Family"="", "New Viral Family", sort(virusFamily)))
     updateSelectizeInput(session, inputId = "virusGroupInput", choices = c("Select Viral Group"="", sort(virusGroup)))
     
     #initialise the dosing regimen
@@ -101,7 +101,7 @@ server <- function(input, output, session) {
   ## Section Viral Family and Virus Selection
   observeEvent(input$virusFamilyInput, {
     virusFamily <- (input$virusFamilyInput)
-    if(virusFamily==""){
+    if(virusFamily=="" || virusFamily == "New Viral Family"){
       virusName <- sort(paste(controlFlow$virusList$Virus.Name,"(",controlFlow$virusList$Virus,")"))
       virusUpdateList <- virusName
     }else{

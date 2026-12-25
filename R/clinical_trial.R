@@ -597,7 +597,7 @@ simClinicalTrial <- function(input, output, controlFlow, currentNo = 1){
       # if(com$p.value < isolate(input$significanceCT)/isolate(input$tolPower)){#alpha with Bonferonni correction
       #   simRecord[i] <- 1
       # } 
-      if(com$p.value < isolate(input$significanceCT)/nSim){#alpha with Bonferonni correction
+      if(com$p.value <= isolate(input$significanceCT)/nSim){#alpha with Bonferonni correction
         simRecord[i] <- 1
       } 
     }
